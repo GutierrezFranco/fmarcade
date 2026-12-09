@@ -26,7 +26,8 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
 #ammo span{font-weight:700;opacity:.85}
 #need{position:fixed;left:50%;bottom:16%;transform:translateX(-50%);font:900 26px system-ui;color:#ffd25a;text-shadow:0 2px 8px #000;z-index:3;white-space:nowrap}
 #shot{position:fixed;left:50%;top:14px;transform:translateX(-50%);font:800 22px system-ui;text-shadow:0 2px 8px #000;z-index:3;white-space:nowrap;transition:opacity .4s}
-#dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 0 0 1px rgba(0,0,0,.5);z-index:2}
+#dot{position:fixed;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;border:2px solid rgba(255,255,255,.8);box-shadow:0 0 0 1px rgba(0,0,0,.6);z-index:2}
+#dot:after{content:'';position:absolute;left:5px;top:5px;width:2px;height:2px;border-radius:50%;background:#ff3b3b}
 #red{position:fixed;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#ff2a2a;box-shadow:0 0 8px 2px rgba(255,40,40,.8);z-index:2}
 #scope{position:fixed;inset:0;z-index:2;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 34vh,rgba(0,0,0,.6) 34.5vh,#000 36vh)}
 #scope:before,#scope:after{content:"";position:absolute;background:#000}
@@ -39,6 +40,11 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
 #help{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94vw,760px);background:rgba(10,12,16,.9);border:1px solid #2c333d;border-radius:16px;padding:22px 28px;z-index:4;font-size:19px;line-height:1.55}
 #help h2{font-size:26px;margin-bottom:8px;color:var(--ac)}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9}
+#calt{position:fixed;width:90px;height:90px;margin:-45px 0 0 -45px;border-radius:50%;border:6px solid #ff8a1f;box-shadow:0 0 0 6px rgba(0,0,0,.5),0 0 30px #ff8a1f;z-index:6;animation:pulse 1s infinite}
+#calt:after{content:'';position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#ff8a1f}
+@keyframes pulse{50%{transform:scale(1.18)}}
+#calm{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(10,12,16,.85);padding:18px 26px;border-radius:14px;font:900 30px system-ui;text-align:center;z-index:5}
+#calm span{display:block;font:600 18px system-ui;opacity:.85;margin-top:6px}
 /* celu */
 #phone{position:fixed;inset:0;display:flex;flex-direction:column;gap:10px;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));touch-action:none}
 #pw{display:flex;justify-content:space-between;align-items:baseline}
@@ -59,7 +65,8 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
 #ads.on{background:#3d5a80}
 #trig.on{filter:brightness(1.5)}
 #pcon{margin:auto 0;padding:26px;font-size:22px}
-#pflash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+#pflash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:20}
+#pburst{position:fixed;left:50%;top:38%;width:260px;height:260px;margin:-130px 0 0 -130px;border-radius:50%;background:radial-gradient(circle,#fff 0,#ffd27a 18%,#ff7a1a 40%,rgba(255,80,0,0) 70%);opacity:0;pointer-events:none;z-index:21}
 #hap{position:fixed;left:-100px;top:-100px;opacity:0}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
@@ -79,6 +86,8 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
 <svg id="mils" class="hidden" width="300" height="300" viewBox="-150 -150 300 300"></svg>
 <div id="spotf" class="hidden"><i>CÁMARA DEL BLANCO</i></div>
 <div id="toast"></div>
+<div id="calt" class="hidden"></div>
+<div id="calm" class="hidden"></div>
 
 <div id="lobby" class="panel">
   <h1>FM TIRO</h1>
@@ -92,7 +101,7 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
 <div id="help" class="hidden">
   <h2>Cómo se usa</h2>
   1. Agarrá el celu como una pistola, <b>apuntando a la tele</b>, pantalla para arriba.<br>
-  2. Apuntá al centro de la tele y tocá <b>CENTRAR</b>.<br>
+  2. Calibración: van a aparecer 5 círculos (centro y esquinas). Apuntá a cada uno con el celu y tocá <b>MARCAR</b>. Después la bala va justo donde apuntás.<br>
   3. Pulgar izquierdo: <b>APUNTAR</b> (mirás por la mira). Pulgar derecho: <b>DISPARAR</b>.<br>
   4. <b>Recargar:</b> apuntá el celu al piso un segundo.<br>
   5. <b>Escopeta y francotirador:</b> después de cada tiro, dale un <b>tirón seco</b> al celu hacia vos (o deslizá la barra amarilla) para bombear / mover el cerrojo.<br>
@@ -101,7 +110,7 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
 
 <div id="phone" class="hidden">
   <div id="pw"><b id="pwn">—</b><span id="pam">—</span></div>
-  <div id="ptop" class="hidden"><button class="sec" id="pcal">🎯 CENTRAR</button><button class="sec" id="prel">🔄 RECARGAR</button></div>
+  <div id="ptop" class="hidden"><button class="sec" id="pcal">🎯 CALIBRAR</button><button class="sec" id="prel">🔄 RECARGAR</button></div>
   <p id="pst">Tocá CONECTAR y aceptá los permisos de movimiento.</p>
   <button id="pcon">CONECTAR</button>
   <div id="pgame" class="hidden" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
@@ -110,7 +119,7 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
     <div id="pads"><div id="ads">APUNTAR<br>(mantené)</div><div id="trig">DISPARAR</div></div>
   </div>
   <label id="hap"><input type="checkbox" switch></label>
-  <div id="pflash"></div>
+  <div id="pflash"></div><div id="pburst"></div>
 </div>
 
 <script>
@@ -164,20 +173,31 @@ function phone(code){
   const say = t => { $('pst').textContent = t; };
   const send = m => { if (conn && conn.open) conn.send(m); };
   const hapEl = $('hap');
-  function haptic(w){ try { if (navigator.vibrate) navigator.vibrate(HAP[w] || [30]); else hapEl.click(); } catch(e) {} }
-  function flash(){ const f = $('pflash'); f.style.transition = 'none'; f.style.opacity = .9; requestAnimationFrame(() => { f.style.transition = 'opacity .12s'; f.style.opacity = 0; }); }
+  let pendHap = false;
+  function haptic(w){ try { if (navigator.vibrate) navigator.vibrate(HAP[w] || [30]); else pendHap = true; } catch(e) {} }
+  function iosTick(n){ for (let i=0;i<(n || 1);i++) setTimeout(() => { try { hapEl.click(); } catch(e) {} }, i*55); }
+  function flash(){ for (const id of ['pflash','pburst']) { const f = $(id); f.style.transition = 'none'; f.style.opacity = id === 'pflash' ? .85 : 1; f.style.transform = 'scale(' + (.8 + Math.random()*.5) + ')'; void f.offsetWidth; f.style.transition = 'opacity .14s ease-out, transform .14s'; f.style.opacity = 0; } }
   function render(){
+    const tg = $('trig'); tg.textContent = st.cal >= 0 ? 'MARCAR PUNTO ' + (st.cal + 1) + '/5' : 'DISPARAR';
+    if (st.cal >= 0) say('CALIBRANDO: apuntá con el celu al círculo naranja de la tele (como si fuera un arma) y tocá MARCAR.'); else if (st.cal === -1 && $('pst').textContent.indexOf('CALIBRANDO') === 0) say('Listo. La bala va donde apuntás. Si se corre, tocá CALIBRAR.');
     $('pwn').textContent = WEAP[st.w].name; $('pam').textContent = st.rl ? '…' : st.ammo + ' / ' + WEAP[st.w].mag;
     for (const b of $('wsel').querySelectorAll('button')) b.classList.toggle('on', b.dataset.w === st.w);
     const r = $('rack'); r.classList.toggle('go', st.rack); r.textContent = st.rack ? (st.w === 'sniper' ? '⇩ CERROJO: tirón o deslizá ⇩' : '⇩ BOMBEÁ: tirón o deslizá ⇩') : (WEAP[st.w].rack ? '⇩ deslizá para bombear / cerrojo ⇩' : 'Recargar: apuntá al piso');
   }
   function bang(){
+    if (st.cal >= 0) { if (A) A.click(); pendHap = true; return false; }
     if (st.rl || st.rack || st.ammo <= 0) { if (A) A.click(); return false; }
     st.ammo--; if (WEAP[st.w].rack) st.rack = true;
     if (A) A.shot(st.w, .8); flash(); haptic(st.w); render(); return true;
   }
   $('pcon').onclick = async () => {
-    try { A = mkAudio(false); A.ac.resume(); } catch(e) {}
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e) {}
+    try {
+      const sr = 8000, n = sr, buf = new ArrayBuffer(44 + n*2), dv = new DataView(buf), w = (o, t) => { for (let i=0;i<t.length;i++) dv.setUint8(o+i, t.charCodeAt(i)); };
+      w(0,'RIFF'); dv.setUint32(4, 36 + n*2, true); w(8,'WAVE'); w(12,'fmt '); dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true); dv.setUint32(24,sr,true); dv.setUint32(28,sr*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true); w(36,'data'); dv.setUint32(40,n*2,true);
+      const au = new Audio(URL.createObjectURL(new Blob([buf], {type:'audio/wav'}))); au.loop = true; au.setAttribute('playsinline', ''); au.play().catch(() => {});
+    } catch(e) {}
+    try { A = mkAudio(false); A.ac.resume(); A.master.gain.value = 1.4; } catch(e) {}
     try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch(e) {}
     try { if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch(e) {}
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function(){}); } catch(e) {}
@@ -187,7 +207,7 @@ function phone(code){
     peer.on('error', e => say('Error (' + e.type + '). Recargá la página.'));
     peer.on('open', () => {
       conn = peer.connect(ROOM(code), {serialization:'json'});
-      conn.on('open', () => { $('pcon').classList.add('hidden'); $('ptop').classList.remove('hidden'); $('pgame').classList.remove('hidden'); say('Apuntá al centro de la tele y tocá CENTRAR.'); render(); });
+      conn.on('open', () => { $('pcon').classList.add('hidden'); $('ptop').classList.remove('hidden'); $('pgame').classList.remove('hidden'); say('Mirá la tele: en unos segundos arranca la calibración.'); render(); iosTick(1); });
       conn.on('data', d => { if (d.t === 'st') { st = d; render(); } });
       conn.on('close', () => say('Se cortó. Recargá la página.'));
     });
@@ -203,6 +223,7 @@ function phone(code){
     });
   };
   function doRack(){ if (!st.rack) return; st.rack = false; if (A) A.rack(st.w); haptic('rifle'); render(); send({t:'rack'}); }
+  addEventListener('touchend', () => { if (pendHap) { pendHap = false; iosTick(st.w === 'escopeta' || st.w === 'sniper' ? 2 : 1); } }, {capture:true, passive:true});
   $('pcal').onclick = () => send({t:'cal'});
   $('prel').onclick = () => send({t:'reload'});
   for (const b of $('wsel').querySelectorAll('button')) b.onclick = () => send({t:'w', w:b.dataset.w});
@@ -426,10 +447,13 @@ function tv(){
   const ammo = {}; for (const k in WEAP) ammo[k] = {n:WEAP[k].mag, rack:false, rl:0};
   let cur = 'pistola', adsHeld = false, adsK = 0, trigger = false, lastShot = 0;
   let stats = {shots:0, hits:0, score:0};
-  let view = {yaw:0, pitch:0}, aim = {yaw:0, pitch:0}, rec = {p:0, y:0, z:0, r:0}, cal = null, lastO = null, conn = null, downT = 0, breath = 1, stillness = 0, prevAim = {yaw:0, pitch:0};
+  let rec = {p:0, y:0, z:0, r:0}, lastO = null, conn = null, downT = 0, breath = 1;
+  const ndc = {x:0, y:0}, ndcT = {x:0, y:0}, aimDir = new THREE.Vector3(0, 0, -1), aimE = new THREE.Euler(0, 0, 0, 'YXZ');
+  let ref = null, CM = null, lastRaw = [0, 0], calStep = -1, calPts = [], aimY = 0, aimP = 0, camY = 0, camP = 0;
+  const CALP = [[0, 0], [-.78, .72], [.78, .72], [.78, -.72], [-.78, -.72]];
   const sched = [];
   const at = (dt, fn) => sched.push({t:performance.now() + dt*1000, fn});
-  function sendSt(){ if (conn && conn.open) conn.send({t:'st', w:cur, ammo:ammo[cur].n, rack:ammo[cur].rack, rl:ammo[cur].rl > 0}); }
+  function sendSt(){ if (conn && conn.open) conn.send({t:'st', w:cur, ammo:ammo[cur].n, rack:ammo[cur].rack, rl:ammo[cur].rl > 0, cal:calStep}); }
   function setWeapon(w){ if (!WEAP[w]) return; cur = w; for (const k in GUN) GUN[k].g.visible = k === w; $('ammoW').textContent = WEAP[w].name; rec.z = .25; S.mag(false); sendSt(); updHud(); toast(WEAP[w].name); clayT = 2.5; }
   function updHud(){
     const a = ammo[cur];
@@ -468,11 +492,11 @@ function tv(){
     if (cur === 'pistola') rec.slide = 1;
     if (!W.rack) ejectShell(cur);
     if (cur === 'sniper' && adsK > .5) { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = .25; requestAnimationFrame(() => { f.style.transition = 'opacity .2s'; f.style.opacity = 0; }); }
-    const dir0 = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), origin = camera.getWorldPosition(new THREE.Vector3());
+    const dir0 = aimDir.clone(), origin = camera.getWorldPosition(new THREE.Vector3()), aq = new THREE.Quaternion().setFromEuler(aimE);
     let hitAny = false;
     for (let i=0;i<W.pellets;i++){
       const sp = W.spread*(adsK > .5 ? 1 : 1.8), d = dir0.clone();
-      const right = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion), up = new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);
+      const right = new THREE.Vector3(1,0,0).applyQuaternion(aq), up = new THREE.Vector3(0,1,0).applyQuaternion(aq);
       const r = Math.sqrt(-2*Math.log(Math.random() || 1e-6))*.5, th = Math.random()*6.283;
       d.addScaledVector(right, Math.cos(th)*r*sp).addScaledVector(up, Math.sin(th)*r*sp).normalize();
       ray.set(origin, d); ray.far = 600;
@@ -530,14 +554,41 @@ function tv(){
   /* ---------- entrada: celu ---------- */
   function hp(o){ const Al = o.a*RAD, B = o.b*RAD, v = [-Math.cos(B)*Math.sin(Al), Math.cos(Al)*Math.cos(B), Math.sin(B)]; return [Math.atan2(v[0], v[1]), Math.asin(clamp(v[2], -1, 1))]; }
   function onOri(o){
-    lastO = o; if (!cal) cal = hp(o);
-    const r = hp(o); let dh = r[0] - cal[0]; while (dh > Math.PI) dh -= 2*Math.PI; while (dh < -Math.PI) dh += 2*Math.PI;
-    aim.yaw = clamp(dh, -1.2, 1.2); aim.pitch = clamp(r[1] - cal[1], -1.3, .8);
+    lastO = o; const r = hp(o); if (!ref) ref = r;
+    let dh = r[0] - ref[0]; while (dh > Math.PI) dh -= 2*Math.PI; while (dh < -Math.PI) dh += 2*Math.PI;
+    const x = dh, y = r[1] - ref[1]; lastRaw = [x, y];
+    const u = CM ? CM[0]*x + CM[1]*y + CM[2] : x/.42, v = CM ? CM[3]*x + CM[4]*y + CM[5] : y/.30;
+    ndcT.x = clamp(u, -1.35, 1.35); ndcT.y = clamp(v, -1.35, 1.35);
+  }
+  // calibración de 5 puntos: ajuste afín por mínimos cuadrados (giro del celu -> punto de la tele)
+  function solve(P){
+    const S = [[0,0,0],[0,0,0],[0,0,0]], bu = [0,0,0], bv = [0,0,0];
+    for (const q of P) { const r = [q[0], q[1], 1]; for (let i=0;i<3;i++) { for (let j=0;j<3;j++) S[i][j] += r[i]*r[j]; bu[i] += r[i]*q[2]; bv[i] += r[i]*q[3]; } }
+    const [a,b,c] = S[0], [d,e,f] = S[1], [g,h,k] = S[2];
+    const det = a*(e*k - f*h) - b*(d*k - f*g) + c*(d*h - e*g); if (Math.abs(det) < 1e-10) return null;
+    const I = [[e*k-f*h, c*h-b*k, b*f-c*e], [f*g-d*k, a*k-c*g, c*d-a*f], [d*h-e*g, b*g-a*h, a*e-b*d]].map(r => r.map(x => x/det));
+    const mul = B => [0,1,2].map(i => I[i][0]*B[0] + I[i][1]*B[1] + I[i][2]*B[2]);
+    return mul(bu).concat(mul(bv));
+  }
+  function showCal(){
+    const t = $('calt'), m = $('calm');
+    if (calStep < 0) { t.classList.add('hidden'); m.classList.add('hidden'); return; }
+    const [x, y] = CALP[calStep]; t.style.left = ((x + 1)/2*innerWidth) + 'px'; t.style.top = ((1 - y)/2*innerHeight) + 'px';
+    t.classList.remove('hidden'); m.classList.remove('hidden');
+    m.innerHTML = 'CALIBRACIÓN ' + (calStep + 1) + '/5<br><span>Apuntá con el celu al círculo como si fuera un arma y tocá DISPARAR</span>';
+  }
+  function startCal(){ calStep = 0; calPts = []; $('help').classList.add('hidden'); adsHeld = false; showCal(); sendSt(); }
+  function calShot(){
+    if (!lastO) return;
+    if (calStep === 0) { ref = hp(lastO); lastRaw = [0, 0]; }
+    calPts.push([lastRaw[0], lastRaw[1], CALP[calStep][0], CALP[calStep][1]]); S.click(); calStep++;
+    if (calStep >= 5) { const m = solve(calPts); calStep = -1; if (m) { CM = m; toast('✅ Calibrado: la bala va donde apuntás'); } else { CM = null; toast('No salió, tocá CALIBRAR de nuevo'); } }
+    showCal(); sendSt();
   }
   function onData(d){
     if (d.t === 'o') onOri(d);
-    else if (d.t === 'cal') { if (lastO) cal = hp(lastO); aim.yaw = aim.pitch = 0; toast('🎯 Centrado'); }
-    else if (d.t === 'fire') { trigger = !!d.v; if (trigger) tryFire(); }
+    else if (d.t === 'cal') startCal();
+    else if (d.t === 'fire') { if (calStep >= 0) { if (d.v) calShot(); trigger = false; return; } trigger = !!d.v; if (trigger) tryFire(); }
     else if (d.t === 'ads') adsHeld = !!d.v;
     else if (d.t === 'rack') rack();
     else if (d.t === 'reload') reload();
@@ -551,16 +602,15 @@ function tv(){
     peer.on('open', () => { $('code').textContent = code; $('qr').innerHTML = ''; new QRCode($('qr'), {text:location.origin + location.pathname + '?c=' + code, width:180, height:180}); $('st').textContent = 'Escaneá el QR con la cámara del celu'; });
     peer.on('error', e => { if (e.type === 'unavailable-id') { peer.destroy(); host(); } else $('st').textContent = 'Error de conexión (' + e.type + '). Recargá.'; });
     peer.on('connection', c => c.on('open', () => {
-      conn = c; cal = null; c.on('data', onData); c.on('close', () => { if (conn === c) { conn = null; toast('Se desconectó el celu'); } });
-      start(); sendSt();
-      $('help').classList.remove('hidden'); setTimeout(() => $('help').classList.add('hidden'), 12000);
+      conn = c; ref = null; c.on('data', onData); c.on('close', () => { if (conn === c) { conn = null; toast('Se desconectó el celu'); } });
+      start(); $('help').classList.remove('hidden'); setTimeout(() => { $('help').classList.add('hidden'); if (!CM) startCal(); }, 9000); sendSt();
     }));
   }
   if (typeof Peer !== 'undefined') host(); else $('st').textContent = 'No cargó la conexión. Recargá.';
   let started = false;
   function start(){ if (started) return; started = true; audioOn(); $('lobby').classList.add('hidden'); for (const id of ['stats','ammo','dot']) $(id).classList.remove('hidden'); setWeapon('pistola'); }
   // mouse / teclado para probar sin celu
-  addEventListener('mousemove', e => { if (conn) return; aim.yaw = (e.clientX/innerWidth - .5)*1.4; aim.pitch = -(e.clientY/innerHeight - .5)*.9; });
+  addEventListener('mousemove', e => { if (conn) return; ndcT.x = e.clientX/innerWidth*2 - 1; ndcT.y = -(e.clientY/innerHeight*2 - 1); });
   addEventListener('mousedown', e => { if (conn) return; start(); if (e.button === 2) adsHeld = true; else { trigger = true; tryFire(); } });
   addEventListener('mouseup', e => { if (conn) return; if (e.button === 2) adsHeld = false; else trigger = false; });
   addEventListener('contextmenu', e => e.preventDefault());
@@ -580,29 +630,34 @@ function tv(){
     if (a.rl > 0) { a.rl -= dt; if (a.rl <= 0) { a.rl = 0; a.n = W.mag; a.rack = false; sendSt(); updHud(); } }
     if (trigger && W.auto && now - lastShot > W.rate*1000 && a.n > 0 && a.rl <= 0) tryFire();
     // recarga apuntando al piso
-    if (conn && aim.pitch < -.85) { downT += dt; if (downT > .35 && a.n < W.mag && a.rl <= 0) { reload(); downT = -1; } } else if (aim.pitch > -.6) downT = 0;
+    if (conn && calStep < 0 && lastRaw[1] < -.85) { downT += dt; if (downT > .35 && a.n < W.mag && a.rl <= 0) { reload(); downT = -1; } } else if (lastRaw[1] > -.6) downT = 0;
     // apuntar: el celu manda; suavizado mínimo, pulso real
-    const sm = 1 - Math.exp(-dt*28); view.yaw += (aim.yaw - view.yaw)*sm; view.pitch += (aim.pitch - view.pitch)*sm;
-    const mv = Math.hypot(view.yaw - prevAim.yaw, view.pitch - prevAim.pitch)/dt; prevAim.yaw = view.yaw; prevAim.pitch = view.pitch;
+    const sm = 1 - Math.exp(-dt*30); ndc.x += (ndcT.x - ndc.x)*sm; ndc.y += (ndcT.y - ndc.y)*sm;
     adsK += ((adsHeld ? 1 : 0) - adsK)*(1 - Math.exp(-dt*12));
     const scoped = cur === 'sniper' && adsK > .85;
     if (scoped) breath = Math.max(0, breath - dt/6); else breath = Math.min(1, breath + dt/3);
     const tt = now/1000, swayA = (scoped ? .0006 + (1 - breath)*.0028 : .0009*(1 - adsK*.5));
     const swY = Math.sin(tt*.9)*swayA + Math.sin(tt*2.3)*swayA*.35, swP = Math.sin(tt*1.3 + 1)*swayA*.8 + Math.sin(tt*.45)*swayA*.6;
     rec.p *= Math.exp(-dt*(W.auto && trigger ? 3.5 : 9)); rec.y *= Math.exp(-dt*9); rec.z *= Math.exp(-dt*14); rec.r *= Math.exp(-dt*10);
-    camera.rotation.y = -view.yaw + swY + rec.y*.3; camera.rotation.x = view.pitch + swP + rec.p; camera.rotation.z = rec.r*.15;
+    // pistola de luz: la bala va al punto de la tele donde apunta el celu; al apuntar con la mira, la cámara se alinea con el arma
+    const tanV = Math.tan(31*RAD), tanH = tanV*camera.aspect;
+    aimY = Math.atan(ndc.x*tanH) + swY + rec.y*.3; aimP = Math.atan(ndc.y*tanV) + swP + rec.p;
+    const follow = adsK > .97 ? 1 : .1 + .9*adsK; camY = aimY*follow; camP = aimP*follow - rec.p*.4*(1 - adsK);
+    camera.rotation.y = -camY; camera.rotation.x = camP; camera.rotation.z = rec.r*.15;
+    aimE.set(aimP, -aimY, 0, 'YXZ'); aimDir.set(0, 0, -1).applyEuler(aimE);
     const fov = 62/(1 + (W.ads - 1)*adsK); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     // arma
     const G = GUN[cur], hip = G.hip, ad = G.ads, rl = a.rl > 0 ? 1 : 0;
     G.rlK = (G.rlK || 0) + (rl - (G.rlK || 0))*(1 - Math.exp(-dt*10));
-    G.g.position.set(hip[0] + (ad[0] - hip[0])*adsK, hip[1] + (ad[1] - hip[1])*adsK - G.rlK*.12, hip[2] + (ad[2] - hip[2])*adsK + rec.z*.6);
-    G.g.rotation.set(rec.p*2.2 + G.rlK*.6, (1 - adsK)*G.rot + mv*.004*(1 - adsK), rec.r*.4 + G.rlK*.5);
+    G.g.position.set(hip[0] + (ad[0] - hip[0])*adsK + ndc.x*.03*(1 - adsK), hip[1] + (ad[1] - hip[1])*adsK - G.rlK*.12 + ndc.y*.02*(1 - adsK), hip[2] + (ad[2] - hip[2])*adsK + rec.z*.6);
+    G.g.rotation.set((aimP - camP) + rec.p*1.6 + G.rlK*.6, -(aimY - camY) + (1 - adsK)*G.rot, rec.r*.4 + G.rlK*.5);
     G.g.visible = !scoped;
     if (G.slide) { rec.slide = (rec.slide || 0)*Math.exp(-dt*30); G.slide.position.z = rec.slide*.03 + (a.n === 0 ? .03 : 0); }
     if (G.pump) { rec.rack = (rec.rack || 0)*Math.exp(-dt*7); G.pump.position.z = Math.sin(Math.min(1, rec.rack)*Math.PI)*.08; }
     if (G.bolt) { rec.rack = (rec.rack || 0)*Math.exp(-dt*7); G.bolt.position.z = Math.sin(Math.min(1, rec.rack)*Math.PI)*.06; G.bolt.rotation.z = a.rack ? -.9 : 0; }
     $('scope').classList.toggle('hidden', !scoped); $('mils').classList.toggle('hidden', !scoped);
-    $('red').classList.toggle('hidden', !(cur === 'rifle' && adsK > .8)); $('dot').classList.toggle('hidden', adsK > .5 || !started);
+    $('red').classList.toggle('hidden', !(cur === 'rifle' && adsK > .8)); $('dot').classList.toggle('hidden', adsK > .6 || !started || calStep >= 0);
+    if (adsK <= .6) { tmp.copy(aimDir).multiplyScalar(60).add(camera.position).project(camera); const d = $('dot').style; d.left = ((tmp.x + 1)/2*innerWidth) + 'px'; d.top = ((1 - tmp.y)/2*innerHeight) + 'px'; }
     flashLight.intensity *= Math.exp(-dt*40);
     // platos
     if (cur === 'escopeta' && started) { clayT -= dt; if (clayT <= 0) { launchClay(); clayT = rnd(3, 4.5); } }
@@ -644,7 +699,7 @@ function tv(){
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
-  window.__tiro = {onData, setWeapon, tryFire, get stats(){ return stats; }, camera, ammo, aim, get cur(){ return cur; }, targets, start, reload, rack, setAds:v => { adsHeld = v; }, setTrig:v => { trigger = v; if (v) tryFire(); }};
+  window.__tiro = {onData, setWeapon, tryFire, get stats(){ return stats; }, camera, ammo, ndcT, startCal, get calStep(){ return calStep; }, get CM(){ return CM; }, get cur(){ return cur; }, targets, start, reload, rack, setAds:v => { adsHeld = v; }, setTrig:v => { trigger = v; if (v) tryFire(); }};
 }
 }
 </script>
