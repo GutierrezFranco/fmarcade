@@ -1,6 +1,7 @@
 // Modelos de armas a escala real (metros), armados con siluetas laterales extruidas.
 // Convención: la línea de mira está en y = 0; el arma apunta hacia -z; el origen está en la parte trasera de la mira.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 function shape(pts, holes) {
   const s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
@@ -47,7 +48,7 @@ export function buildGuns(T) {
     // miras: alza con muesca y guión con punto blanco
     for (const sx of [-.0046, .0046]) slide.add(box(.0034, .0062, .007, M.nitride, sx, -.0031, .012));
     slide.add(box(.0034, .0052, .0035, M.nitride, 0, -.0034, .176));
-    { const d = new THREE.Mesh(new THREE.CircleGeometry(.0011, 12), M.white); d.position.set(0, -.0017, -.1741); slide.add(d); }
+    { const d = new THREE.Mesh(new THREE.CircleGeometry(.0017, 16), M.white); d.position.set(0, -.0019, -.1741); slide.add(d); }
     for (const sx of [-.0046, .0046]) { const u = new THREE.Mesh(new THREE.PlaneGeometry(.0012, .004), M.white); u.position.set(sx*.55, -.0035, -.0084); slide.add(u); }
     slide.add(tube(.0058, .0058, .186, .1868, -.0215, M.barrelSteel, 18));
     { const b = new THREE.Mesh(new THREE.CircleGeometry(.0046, 16), M.bore); b.position.set(0, -.0215, -.1869); slide.add(b); }
@@ -62,7 +63,7 @@ export function buildGuns(T) {
     g.add(box(.0292, .005, .009, M.nitride, 0, -.041, .062));
     const muz = new THREE.Object3D(); muz.position.set(0, -.0215, -.19); g.add(muz);
     const ej = new THREE.Object3D(); ej.position.set(.014, -.012, -.08); g.add(ej);
-    G.pistola = {g, slide, muz, ej, h:.0215, hip:[.145, -.155, -.40], ads:[0, 0, -.33], rot:-.05, travel:.045};
+    G.pistola = {g, slide, muz, ej, h:.0215, hip:[.16, -.17, -.42], ads:[0, 0, -.48], rot:-.05, travel:.045};
   }
 
   /* ---------------- Remington 870 (calibre 12) ---------------- */
@@ -82,11 +83,11 @@ export function buildGuns(T) {
     pump.add(ext([[.29,-.032],[.47,-.032],[.475,-.04],[.475,-.063],[.468,-.068],[.295,-.068],[.29,-.06]], .046, M.walnut, .006));
     for (let i=0;i<9;i++) pump.add(box(.0465, .002, .004, M.walnutDark, 0, -.05, .31 + i*.018));
     g.add(pump);
-    g.add(ext([[0,-.016],[-.03,-.018],[-.33,-.032],[-.36,-.034],[-.36,-.152],[-.33,-.154],[-.13,-.094],[-.085,-.098],[-.055,-.125],[-.03,-.122],[-.022,-.09],[0,-.064]], .041, M.walnut, .005));
-    g.add(ext([[-.36,-.033],[-.385,-.033],[-.385,-.153],[-.36,-.153]], .043, M.rubber, .004));
+    const stock = [ext([[0,-.016],[-.03,-.018],[-.33,-.032],[-.36,-.034],[-.36,-.152],[-.33,-.154],[-.13,-.094],[-.085,-.098],[-.055,-.125],[-.03,-.122],[-.022,-.09],[0,-.064]], .041, M.walnut, .005), ext([[-.36,-.033],[-.385,-.033],[-.385,-.153],[-.36,-.153]], .043, M.rubber, .004)];
+    for (const m of stock) g.add(m);
     const muz = new THREE.Object3D(); muz.position.set(0, -.022, -.675); g.add(muz);
     const ej = new THREE.Object3D(); ej.position.set(.02, -.03, -.11); g.add(ej);
-    G.escopeta = {g, pump, muz, ej, h:.022, hip:[.155, -.175, -.20], ads:[0, 0, -.11], rot:-.035, travel:.085};
+    G.escopeta = {g, stock, pump, muz, ej, h:.022, hip:[.155, -.175, -.20], ads:[0, 0, -.2], rot:-.035, travel:.085};
   }
 
   /* ---------------- AR-15 con punto rojo (5.56) ---------------- */
@@ -159,6 +160,37 @@ export function buildGuns(T) {
   }
 
   for (const k in G) G[k].g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  /* ---------------- manos con guantes y antebrazos (el arma en tu mano) ---------------- */
+  const glove = new THREE.MeshStandardMaterial({color: 0x2a2b2d, roughness: .85, metalness: .05});
+  const glove2 = new THREE.MeshStandardMaterial({color: 0x3a3b36, roughness: .9});
+  const sleeve = new THREE.MeshStandardMaterial({color: 0x2e3236, roughness: .97});
+  const P = (l, y, X) => new THREE.Vector3(l, y, -X);
+  function hand(par, l, y, X, w, h, len, rx, rz){ const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, len, 3, Math.min(w, h, len)*.38), glove); m.position.copy(P(l, y, X)); m.rotation.set(rx || 0, 0, rz || 0); m.castShadow = true; par.add(m);
+    for (let i=0;i<4;i++) { const k = new THREE.Mesh(new RoundedBoxGeometry(w*.3, h*.2, len*.22, 2, .003), glove2); k.position.set(m.position.x + (l >= 0 ? -1 : 1)*w*.42, m.position.y + h*(.32 - i*.21), m.position.z - len*.05); k.rotation.copy(m.rotation); par.add(k); }
+    return m; }
+  function limb(par, a, b, r, mat){ const A = P(...a), B = P(...b), d = B.clone().sub(A), L = d.length();
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, L, 6, 14), mat); m.position.copy(A).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); m.castShadow = true; par.add(m); return m; }
+  { const g = G.pistola.g; // agarre a dos manos (isósceles)
+    hand(g, .006, -.103, .014, .05, .086, .07, -.38);
+    hand(g, -.03, -.1, .02, .03, .08, .075, -.38);
+    limb(g, [-.02, -.047, .035], [-.02, -.05, .1], .0085, glove);
+    limb(g, [.03, -.145, -.03], [.15, -.33, -.38], .03, sleeve);
+    limb(g, [-.038, -.142, -.025], [-.16, -.33, -.38], .03, sleeve); }
+  { const g = G.rifle.g, Y = -.068;
+    hand(g, .003, -.14, .016, .048, .08, .065, -.3);
+    limb(g, [.022, -.18, -.01], [.17, -.31, -.3], .031, sleeve);
+    hand(g, -.004, Y - .016, .33, .06, .046, .09, 0, .25);
+    limb(g, [-.022, Y - .04, .31], [-.19, -.3, .02], .03, sleeve); }
+  { const g = G.escopeta.g, pump = G.escopeta.pump;
+    hand(g, .003, -.1, -.045, .05, .075, .07, -.5);
+    limb(g, [.022, -.13, -.07], [.17, -.29, -.34], .031, sleeve);
+    hand(pump, -.003, -.066, .38, .062, .048, .1, 0, .25);
+    limb(pump, [-.024, -.085, .36], [-.19, -.3, .05], .03, sleeve); }
+  { const g = G.sniper.g;
+    hand(g, .003, -.135, -.065, .05, .075, .07, -.6);
+    limb(g, [.022, -.165, -.09], [.17, -.31, -.37], .031, sleeve);
+    hand(g, -.004, -.104, .3, .062, .046, .09, 0, .25);
+    limb(g, [-.022, -.12, .28], [-.19, -.3, 0], .03, sleeve); }
   return G;
 }
 

@@ -85,7 +85,7 @@ export function buildWorld(renderer, scene, L, Q){
   scene.fog = new THREE.FogExp2(0xbfd0de, .0021);
   const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x5a4a35, .25); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 3.8); sun.position.copy(sunDir).multiplyScalar(200).add(new THREE.Vector3(0, 0, -60));
-  sun.castShadow = Q >= 1; sun.shadow.mapSize.set(Q >= 2 ? 4096 : 2048, Q >= 2 ? 4096 : 2048);
+  sun.castShadow = Q >= 1; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, {left: -85, right: 85, top: 105, bottom: -105, near: 20, far: 600}); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03;
   sun.target.position.set(0, 0, -60); scene.add(sun, sun.target);
   W.sun = sun;
@@ -108,7 +108,7 @@ export function buildWorld(renderer, scene, L, Q){
   { const b = new THREE.Mesh(berm(60, 13, 8, 34), bermMat); b.rotation.y = Math.PI/2; b.position.set(-30, 0, -228); b.castShadow = b.receiveShadow = true; scene.add(b); hit(b, 'berm'); }
 
   // colinas lejanas
-  { const g = new THREE.PlaneGeometry(2400, 2400, 120, 120); g.rotateX(-Math.PI/2); const p = g.attributes.position;
+  { const g = new THREE.PlaneGeometry(2400, 2400, 80, 80); g.rotateX(-Math.PI/2); const p = g.attributes.position;
     for (let i=0;i<p.count;i++){ const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x, z + 100); const k = THREE.MathUtils.smoothstep(d, 260, 700); p.setY(i, k*(40*Math.sin(x*.004) + 30*Math.cos(z*.005 + 1) + 25*Math.sin((x + z)*.009) + 55) - 1); }
     g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({map: grassTex.clone(), color: 0x7f8f5a, roughness: 1})); m.material.map.repeat.set(200, 200); m.receiveShadow = false; scene.add(m); }
 
@@ -121,7 +121,7 @@ export function buildWorld(renderer, scene, L, Q){
     const colorize = (geos, trunkCol, leafCol) => geos.map((g, i) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, c = new Float32Array(n*3), col = new THREE.Color(i === 0 ? trunkCol : leafCol); for (let j=0;j<n;j++){ const v = i === 0 ? 1 : rnd(.75, 1.15); c[j*3] = col.r*v; c[j*3+1] = col.g*v; c[j*3+2] = col.b*v; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); g.computeVertexNormals(); return g; });
     const pineG = mergeGeometries(colorize(pg, 0x4a3524, 0x22381f)), leafG = mergeGeometries(colorize(lg, 0x4d3a2a, 0x3d5525));
     const mat = new THREE.MeshStandardMaterial({vertexColors: true, roughness: .95});
-    const N = Q >= 2 ? 220 : 120, pI = new THREE.InstancedMesh(pineG, mat, N), lI = new THREE.InstancedMesh(leafG, mat, N);
+    const N = Q >= 2 ? 130 : 80, pI = new THREE.InstancedMesh(pineG, mat, N), lI = new THREE.InstancedMesh(leafG, mat, N);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
     for (let i=0;i<N;i++) for (const I of [pI, lI]) {
       let x, z; do { x = rnd(-160, 160); z = rnd(40, -330); } while (Math.abs(x) < 28 && z > -250);
@@ -142,13 +142,13 @@ export function buildWorld(renderer, scene, L, Q){
         vec4 ip = instanceMatrix * vec4(0.,0.,0.,1.); float hh = position.y / .32;
         transformed.x += sin(time*1.7 + ip.x*.35 + ip.z*.27) * .09 * hh * hh * wind;
         transformed.z += cos(time*1.3 + ip.z*.4) * .03 * hh * hh * wind;`); };
-    const N = Q >= 2 ? 60000 : 22000, gi = new THREE.InstancedMesh(bl, gm, N), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color();
+    const N = Q >= 2 ? 20000 : 9000, gi = new THREE.InstancedMesh(bl, gm, N), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color();
     for (let i=0;i<N;i++){
       let x, z; const sd = Math.random() < .5 ? -1 : 1; if (Math.random() < .72) { x = sd*rnd(9.7, 13.6); z = rnd(-2.5, -205); } else { x = sd*rnd(25.5, 60); z = rnd(10, -200); }
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd(0, 6.28)); const k = rnd(.6, 1.5); sc.set(k, k*rnd(.7, 1.4), k); pos.set(x, 0, z);
       m4.compose(pos, q, sc); gi.setMatrixAt(i, m4); col.setHSL(rnd(.2, .27), rnd(.35, .55), rnd(.22, .4)); gi.setColorAt(i, col);
     }
-    scene.add(gi);
+    scene.add(gi); W.grassMesh = gi;
   }
 
   // puesto de tiro techado
@@ -271,8 +271,8 @@ export function buildWorld(renderer, scene, L, Q){
   // botellas y latas sobre tambores
   const bottleG = new THREE.LatheGeometry([[0,0],[.036,0],[.038,.01],[.038,.18],[.03,.21],[.014,.25],[.013,.31],[.015,.32],[0,.32]].map(p => new THREE.Vector2(p[0], p[1])), 20);
   const canG = new THREE.CylinderGeometry(.033, .033, .122, 20).translate(0, .061, 0);
-  const glassG = new THREE.MeshPhysicalMaterial({color: 0x2e7a3a, roughness: .05, transmission: .6, thickness: .01, transparent: true, opacity: .85});
-  const glassB = new THREE.MeshPhysicalMaterial({color: 0x7a4513, roughness: .05, transmission: .6, thickness: .01, transparent: true, opacity: .85});
+  const glassG = new THREE.MeshPhysicalMaterial({color: 0x2e7a3a, roughness: .08, metalness: .1, transparent: true, opacity: .8});
+  const glassB = new THREE.MeshPhysicalMaterial({color: 0x7a4513, roughness: .08, metalness: .1, transparent: true, opacity: .8});
   const canM = new THREE.MeshStandardMaterial({color: 0xc0201a, metalness: .8, roughness: .3});
   const barrelM = new THREE.MeshStandardMaterial({color: 0x23466b, metalness: .5, roughness: .6});
   W.breakables = [];

@@ -1,10 +1,5 @@
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildGuns, brassGeo } from './guns.js';
 import { buildWorld, buildMaterials, rnd } from './world.js';
 
@@ -15,7 +10,7 @@ const ROOM = c => 'fmtiro-' + c;
 
 /* ---------- datos reales de cada arma ---------- */
 const WEAP = {
-  pistola: {name:'Glock 17 · 9 mm',            cap:17, action:'semi', mv:360, k:.0021, moa:4,  zero:15,  pellets:1, kick:{p:.075, y:.025, z:.06, r:.05}, rl:[1.5, 1.9], ads:1.15, flash:.16, brass:'pistola'},
+  pistola: {name:'Glock 17 · 9 mm',            cap:17, action:'semi', mv:360, k:.0021, moa:4,  zero:15,  pellets:1, kick:{p:.075, y:.025, z:.06, r:.05}, rl:[1.5, 1.9], ads:1, flash:.16, brass:'pistola'},
   escopeta:{name:'Remington 870 · calibre 12', cap:5,  action:'pump', mv:400, k:.006,  moa:0,  zero:0,   pellets:9, spread:.011, kick:{p:.17, y:.04, z:.11, r:.06}, rl:[.48, .48], ads:1.1, flash:.32, brass:'escopeta'},
   rifle:   {name:'AR-15 · 5.56 mm',            cap:30, action:'semi', auto:true, rate:.08, mv:910, k:.0014, moa:2, zero:50, pellets:1, kick:{p:.032, y:.012, z:.035, r:.02}, rl:[2.1, 2.5], ads:1.3, flash:.2, brass:'rifle'},
   sniper:  {name:'Remington 700 · .308 · 8x',  cap:5,  action:'bolt', mv:830, k:.001,  moa:.5, zero:100, pellets:1, kick:{p:.15, y:.03, z:.1, r:.05}, rl:[2.8, 2.8], ads:8, flash:.3, brass:'sniper'}
@@ -66,14 +61,14 @@ function makeAudio(){
 export async function start(){
   const prog = t => { const s = $('st'); if (s) s.textContent = t; };
   prog('Cargando el polígono 3D…');
-  const renderer = new THREE.WebGLRenderer({antialias: false, powerPreference: 'high-performance', stencil: false});
+  const renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'high-performance', stencil: false});
   let Q = 2; // calidad: 2 alta, 1 media, 0 baja (se ajusta sola)
-  if (/SMART-TV|SmartTV|Tizen|Web0S|webOS|BRAVIA|AFT|CrKey/i.test(navigator.userAgent)) Q = 1;
+  if (/SMART-TV|SmartTV|Tizen|Web0S|webOS|BRAVIA|AFT|CrKey|Android TV|GoogleTV/i.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4) Q = 1;
   const FIXQ = /[?&]hq/.test(location.search);
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q >= 2 ? 1.25 : 1));
+  let PR = Math.min(devicePixelRatio || 1, 1); renderer.setPixelRatio(PR);
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .9;
-  renderer.shadowMap.enabled = Q >= 1; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = Q >= 1; renderer.shadowMap.type = THREE.PCFShadowMap;
   $('gl').appendChild(renderer.domElement);
 
   // recursos reales (HDR de una cantera para luz/reflejos, pasto y madera fotográficos)
@@ -99,21 +94,9 @@ export async function start(){
   // luz de relleno para el arma (como la luz del techo del puesto)
   const gunLight = new THREE.PointLight(0xfff2e0, 1.2, 2, 2); gunLight.position.set(.3, .4, .2); camera.add(gunLight);
 
-  // posproceso: bloom para fogonazos y destellos, viñeta + grano de película, antialiasing
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
+  // render directo (sin posproceso): mucho más liviano para la tele
   const bloom = {enabled: false, resolution: new THREE.Vector2()};
-  const film = new ShaderPass({uniforms: {tDiffuse: {value: null}, time: {value: 0}, vig: {value: .35}, grain: {value: .035}, ca: {value: 0}},
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float time, vig, grain, ca; varying vec2 vUv;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time)*43758.5453); }
-      void main(){ vec2 d = vUv - .5; vec4 c = texture2D(tDiffuse, vUv);
-        if (ca > 0.) { c.r = texture2D(tDiffuse, vUv + d*ca).r; c.b = texture2D(tDiffuse, vUv - d*ca).b; }
-        c.rgb *= 1. - vig*dot(d, d)*1.6; c.rgb += (h(vUv*1000.) - .5)*grain; gl_FragColor = c; }`});
-  composer.addPass(film);
-  let smaa = null; if (Q >= 2) { smaa = new SMAAPass(innerWidth*renderer.getPixelRatio(), innerHeight*renderer.getPixelRatio()); composer.addPass(smaa); }
-  composer.addPass(new OutputPass());
-  function resize(){ renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); }
+  function resize(){ renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); }
   addEventListener('resize', resize);
 
   /* ---------- efectos ---------- */
@@ -347,14 +330,17 @@ export async function start(){
     $('mils').innerHTML = s + '<line x1="-170" y1="0" x2="-6" y2="0" stroke="#000" stroke-width="1.3"/><line x1="6" y1="0" x2="170" y2="0" stroke="#000" stroke-width="1.3"/><line x1="0" y1="-170" x2="0" y2="-6" stroke="#000" stroke-width="1.3"/><line x1="0" y1="6" x2="0" y2="170" stroke="#000" stroke-width="1.3"/><circle cx="0" cy="0" r="1.6" fill="#c00"/>'; }
 
   /* ---------- bucle principal ---------- */
-  let prevRaw = performance.now(), fpsRaw = 16, fpsShow = 60, prev = performance.now(), fpsAcc = 0, fpsN = 0, tuned = 0, time = 0;
+  let tuneT0 = performance.now(), prevRaw = performance.now(), fpsRaw = 16, fpsShow = 60, prev = performance.now(), fpsAcc = 0, fpsN = 0, tuned = 0, time = 0;
   const tmp = new THREE.Vector3(), qRel = new THREE.Quaternion(), eRel = new THREE.Euler(0, 0, 0, 'YXZ'), qRec = new THREE.Quaternion(), eRec = new THREE.Euler(), vA = new THREE.Vector3(), vB = new THREE.Vector3();
   function loop(now){
     const dt = Math.min(.05, (now - prev)/1000) || .016; prev = now; time += dt;
     // calidad adaptativa: si la tele no da, baja detalle
     fpsAcc += dt; fpsN++; fpsRaw = .9*fpsRaw + .1*((now - prevRaw) || 16); prevRaw = now; fpsShow = 1000/fpsRaw;
-    if (fpsAcc > 3) { const ft = fpsAcc/fpsN; fpsAcc = 0; fpsN = 0;
-      if (ft > .036 && tuned < 3 && !FIXQ) { tuned++; if (tuned === 1) { if (smaa) smaa.enabled = false; bloom.resolution.set(innerWidth/2, innerHeight/2); renderer.setPixelRatio(1); } else if (tuned === 2) { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); bloom.enabled = false; } else { renderer.setPixelRatio(.75); } composer.setSize(innerWidth, innerHeight); } }
+    if (fpsAcc > 1.5) { const ft = (now - tuneT0)/1000/fpsN; fpsAcc = 0; fpsN = 0; tuneT0 = now;
+      if (ft > .022 && tuned < 5 && !FIXQ && time > 2) { tuned++;
+        if (tuned === 1) PR = .85; else if (tuned === 2) { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); }
+        else if (tuned === 3) { if (W.grassMesh) W.grassMesh.visible = false; PR = .7; } else if (tuned === 4) PR = .6; else PR = .5;
+        renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight); } }
     const Wp = WEAP[cur], s = S[cur], g = GUN[cur];
     // viento con ráfagas
     windT -= dt; if (windT <= 0) { windT = rnd(6, 14); wind = clamp(wind + rnd(-1.5, 1.5), -4.5, 4.5); }
@@ -381,10 +367,10 @@ export async function start(){
     const swY = Math.sin(time*.9)*sway + Math.sin(time*2.3)*sway*.35, swP = Math.sin(time*1.3 + 1)*sway*.8 + Math.sin(time*.45)*sway*.6;
     const tanV = Math.tan(30*RAD), tanH = tanV*camera.aspect;
     aimY = Math.atan(ndc.x*tanH) + swY + rec.y*.5; aimP = Math.atan(ndc.y*tanV) + swP + rec.p;
-    const follow = scoped ? 1 : .08 + .22*adsK;
+    const follow = scoped ? 1 : .06*(1 - adsK);
     camY += (aimY*follow - camY)*(scoped ? 1 : 1 - Math.exp(-dt*6)); camP += ((aimP - (scoped ? 0 : rec.p*.6))*follow - camP)*(scoped ? 1 : 1 - Math.exp(-dt*6));
     camera.rotation.set(camP + rec.p*.15, -camY, rec.r*.06);
-    const fov = 60/(1 + (Wp.ads - 1)*(scoped ? 1 : adsK*.999)); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const fov = scoped ? 60/Wp.ads : 60; if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     aimE.set(aimP, -aimY, 0, 'YXZ'); aimDir.set(0, 0, -1).applyEuler(aimE);
     // el arma se mueve con tu mano: en la mira, la línea de mira pasa exacto por donde apuntás
     eRel.set(aimP - camP - rec.p*.15, -(aimY - camY), 0, 'YXZ'); qRel.setFromEuler(eRel);
@@ -406,7 +392,7 @@ export async function start(){
     if (showRed) { tmp.copy(aimDir).multiplyScalar(80).add(camera.position).project(camera); rd.style.left = ((tmp.x + 1)/2*innerWidth) + 'px'; rd.style.top = ((1 - tmp.y)/2*innerHeight) + 'px'; }
     $('scope').classList.toggle('hidden', !scoped); $('mils').classList.toggle('hidden', !scoped);
     if (scoped) { const sc = $('scope').style; sc.setProperty('--sx', (50 + rec.y*60) + '%'); sc.setProperty('--sy', (50 - rec.p*80) + '%'); }
-    film.uniforms.time.value = time; film.uniforms.ca.value = scoped ? .012 : 0; film.uniforms.vig.value = scoped ? 0 : .35 + adsK*.25;
+    $('vig').style.opacity = scoped ? 0 : .55 + adsK*.35;
     // fogonazo
     if (flashT > 0) { flashT -= dt; if (flashT <= 0) fl1.visible = fl2.visible = false; }
     muzzleLight.intensity *= Math.exp(-dt*45);
@@ -436,9 +422,9 @@ export async function start(){
     // render
     if (window.__noRender) { requestAnimationFrame(loop); return; }
     renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
-    composer.render(dt);
+    renderer.render(scene, camera);
     const sf = $('spotf');
-    if (spot && now < spot.until && !scoped) {
+    if (spot && now < spot.until && !scoped && tuned < 2) {
       const w = Math.round(innerWidth*.27), h = Math.round(w*.75); sf.style.width = (w + 6) + 'px'; sf.style.height = (h + 6) + 'px'; sf.classList.remove('hidden');
       g.g.visible = false; renderer.setScissorTest(true); renderer.setScissor(21, 21, w, h); renderer.setViewport(21, 21, w, h); spotCam.aspect = w/h; spotCam.updateProjectionMatrix();
       renderer.render(scene, spotCam); renderer.setScissorTest(false); g.g.visible = true;

@@ -39,6 +39,7 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
 #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font:900 32px system-ui;text-shadow:0 3px 10px #000;z-index:4;opacity:0;transition:opacity .3s;white-space:nowrap;text-align:center}
 #help{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94vw,760px);background:rgba(10,12,16,.9);border:1px solid #2c333d;border-radius:16px;padding:22px 28px;z-index:4;font-size:19px;line-height:1.55}
 #help h2{font-size:26px;margin-bottom:8px;color:var(--ac)}
+#vig{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.55;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 60%,rgba(0,0,0,.45) 100%)}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9}
 #calt{position:fixed;width:90px;height:90px;margin:-45px 0 0 -45px;border-radius:50%;border:6px solid #ff8a1f;box-shadow:0 0 0 6px rgba(0,0,0,.5),0 0 30px #ff8a1f;z-index:6;animation:pulse 1s infinite}
 #calt:after{content:'';position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#ff8a1f}
@@ -81,6 +82,7 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
 <div id="gl"></div>
 <div id="load"></div>
 <div id="flash"></div>
+<div id="vig"></div>
 <div id="wind" class="hidden"></div>
 <div id="stats" class="hidden"></div>
 <div id="ammo" class="hidden"><b id="ammoN">17 + 1</b><span id="ammoW">Glock 17</span></div>
@@ -252,7 +254,7 @@ function phone(code){
 function tv(){
   window.FMT = {base: 'tiro/'};
   $('st').textContent = 'Cargando el polígono 3D…'; $('load').style.width = '30%';
-  const s = document.createElement('script'); s.src = 'tiro/app.js?v=3';
+  const s = document.createElement('script'); s.src = 'tiro/app.js?v=4';
   s.onload = () => { $('load').style.width = '100%'; setTimeout(() => $('load').classList.add('hidden'), 600); };
   s.onerror = () => { $('st').textContent = 'No cargó el motor 3D. Recargá la página.'; };
   document.body.appendChild(s);
