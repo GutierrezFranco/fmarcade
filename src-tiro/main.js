@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { buildGuns, brassGeo } from './guns.js';
 import { buildWorld, buildMaterials, rnd } from './world.js';
+import { buildMission } from './mission.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DMG = {pistola: 1, escopeta: .55, rifle: 1.1, sniper: 5};
 const RAD = Math.PI/180, G = 9.81, BASE = (window.FMT && window.FMT.base) || 'tiro/';
 const ROOM = c => 'fmtiro-' + c;
 
@@ -20,7 +22,7 @@ const WEAP = {
 function makeAudio(){
   const ac = new (window.AudioContext || window.webkitAudioContext)();
   const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; comp.attack.value = .002; comp.release.value = .2; comp.connect(ac.destination);
-  const master = ac.createGain(); master.gain.value = .9; master.connect(comp);
+  const master = ac.createGain(); master.gain.value = .9; const lpf = ac.createBiquadFilter(); lpf.type = 'lowpass'; lpf.frequency.value = 20000; master.connect(lpf); lpf.connect(comp);
   const n = ac.sampleRate*1.2, nb = ac.createBuffer(1, n, ac.sampleRate), ch = nb.getChannelData(0); for (let i=0;i<n;i++) ch[i] = Math.random()*2 - 1;
   // respuesta de impulso: techo (cerca), paredes, bermas laterales y berma del fondo
   const len = ac.sampleRate*3, ir = ac.createBuffer(2, len, ac.sampleRate);
@@ -52,7 +54,29 @@ function makeAudio(){
     clay(){ const t = ac.currentTime; nz(t, .25, .8, 'highpass', 1500); },
     trap(){ const t = ac.currentTime; nz(t, .18, .5, 'lowpass', 500); os(t, 120, 60, .15, .3, 'triangle'); },
     brass(kind){ const t = ac.currentTime, f = kind === 'escopeta' ? rnd(900, 1300) : rnd(3600, 6200), v = kind === 'escopeta' ? .1 : .07; os(t, f, f*.97, kind === 'escopeta' ? .05 : .08, v, 'sine', out(.3, .2)); },
-    whiz(){ const t = ac.currentTime; nz(t, .08, .15, 'bandpass', 5000, 8); }
+    whiz(){ const t = ac.currentTime; nz(t, .08, .15, 'bandpass', 5000, 8); },
+    enemyShot(dist, pan){ const t = ac.currentTime, v = 1.1/(1 + dist/14), o = out(pan, 1); nz(t, .01, v*1.2, 'highpass', 2500, 0, o); nz(t, .2, v, 'lowpass', 2300, .7, o, 500); os(t, 110, 30, .16, v*.8, 'sine', o); },
+    boom(dist){ const t = ac.currentTime, v = 2/(1 + dist/16), o = out(0, 1.2); nz(t, .05, v, 'highpass', 1500, 0, o); nz(t, 1.8, v*1.4, 'lowpass', 900, .5, o, 70); os(t, 70, 22, 1.1, v*1.3, 'sine', o); nz(t + .05, 1.3, v*.45, 'bandpass', 300, .5, o, 110); },
+    hurt(){ const t = ac.currentTime; os(t, 200, 55, .28, .6, 'square'); nz(t, .3, .9, 'lowpass', 600); os(t + .05, 3900, 3800, 1.3, .045, 'sine'); },
+    ric(){ const t = ac.currentTime; os(t, rnd(1800, 3200), rnd(500, 900), .28, .12, 'sine', out(rnd(-.6, .6), .5)); nz(t, .04, .45, 'highpass', 3000); },
+    lock(){ const t = ac.currentTime; os(t, 1500, 1500, .05, .07, 'square'); os(t + .09, 1900, 1900, .05, .07, 'square'); },
+    rocket(){ const t = ac.currentTime; nz(t, 1.1, .55, 'bandpass', 700, .8, out(0, .6), 250); },
+    pickup(){ const t = ac.currentTime; [660, 880, 1320, 1760].forEach((f, i) => os(t + i*.07, f, f, .09, .12, 'square')); },
+    slow(on){ const t = ac.currentTime; lpf.frequency.cancelScheduledValues(t); lpf.frequency.setTargetAtTime(on ? 900 : 20000, t, on ? .08 : .3); if (on) { nz(t, 1, .5, 'bandpass', 1400, .7, null, 200); os(t, 220, 55, 1, .3, 'sine'); } },
+    rotorLevel(v){ if (!this._rot) { const src = ac.createBufferSource(); src.buffer = nb; src.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260; const am = ac.createGain(); am.gain.value = 0; const lfo = ac.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 17; const lg = ac.createGain(); lg.gain.value = .5; lfo.connect(lg).connect(am.gain);
+        const g = ac.createGain(); g.gain.value = 0; src.connect(f).connect(am).connect(g).connect(out(0, .3)); src.start(); lfo.start(); this._rot = g; }
+      this._rot.gain.setTargetAtTime(v*1.6, ac.currentTime, .3); },
+    music(level){ const A2 = this; A2._ml = level; if (A2._mi) return; if (!level) return;
+      const mg = ac.createGain(); mg.gain.value = .16; mg.connect(master); A2._mg = mg; let step = 0, next = ac.currentTime + .1; const sp = 60/128/4;
+      const KICK = [1,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0], SN = [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,1], BASS = [0,0,12,0,0,0,10,0,0,0,7,0,0,3,5,7], ARP = [12,15,19,24,19,15,12,7];
+      A2._mi = setInterval(() => { const lv = A2._ml; mg.gain.setTargetAtTime(lv ? .16 : 0, ac.currentTime, .3); if (!lv) { if (ac.currentTime > next + 1) { clearInterval(A2._mi); A2._mi = 0; } return; }
+        while (next < ac.currentTime + .25) { const i = step % 16, t = next;
+          if (KICK[i]) os(t, 150, 42, .22, .9, 'sine', mg);
+          if (SN[i]) { nz(t, .16, .55, 'bandpass', 1800, .8, mg); os(t, 190, 120, .08, .25, 'triangle', mg); }
+          if (i % 2 === 0) nz(t, .03, lv > 1 ? .25 : .15, 'highpass', 8000, 0, mg);
+          const bf = 82.41*Math.pow(2, BASS[i]/12), x = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter(); x.type = 'sawtooth'; x.frequency.value = bf; f.type = 'lowpass'; f.frequency.value = lv > 1 ? 900 : 420; g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.001, t + sp*.95); x.connect(f).connect(g).connect(mg); x.start(t); x.stop(t + sp);
+          if (lv > 1 && i % 2 === 0) { const af = 329.6*Math.pow(2, ARP[(step/2|0) % 8]/12); os(t, af, af, sp*1.6, .07, 'square', mg); }
+          step++; next += sp; } }, 50); }
   };
   return A;
 }
@@ -81,11 +105,11 @@ export async function start(){
   const L = {hdr, grass: grass || new THREE.Texture(), wood: {map: wmap, bump: wbump, rough: wrough}};
   prog('Armando el polígono…');
 
-  const scene = new THREE.Scene();
+  let scene = new THREE.Scene(); const rangeScene = scene;
   const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, .015, 5000);
   camera.position.set(0, 1.62, .15); camera.rotation.order = 'YXZ'; scene.add(camera);
   const MAT = buildMaterials(L);
-  const W = buildWorld(renderer, scene, L, Q);
+  let W = buildWorld(renderer, scene, L, Q); const RANGE_W = W; let MODE = 'poligono', MIS = null, baseY = 0, baseP = 0;
   const GUN = buildGuns({mats: MAT});
   const rig = new THREE.Group(); camera.add(rig);
   const gunMeshes = new Set(); for (const k in GUN) GUN[k].g.traverse(o => { if (o.material) gunMeshes.add(o); });
@@ -118,15 +142,15 @@ export async function start(){
   const chipG = new THREE.BoxGeometry(.02, .008, .02);
   function debris(p, mat, n, sp, size){ for (let i=0;i<n;i++){ const m = new THREE.Mesh(chipG, mat); m.scale.setScalar(size || 1); m.position.copy(p); m.castShadow = true; scene.add(m); parts.push({o: m, kind: 'chip', life: rnd(1, 2.5), max: 2, v: new THREE.Vector3(rnd(-1,1), rnd(.4, 1.8), rnd(-.2, 1.2)).multiplyScalar(sp), spin: new THREE.Vector3(rnd(-15,15), rnd(-15,15), rnd(-15,15))}); } }
   const decals = [], decalG = new THREE.PlaneGeometry(1, 1), decalM = new THREE.MeshBasicMaterial({map: holeT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4});
-  function decal(h, size){ const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0); const m = new THREE.Mesh(decalG, decalM); m.position.copy(h.point).addScaledVector(n, .003); m.lookAt(h.point.clone().add(n)); m.rotateZ(rnd(0, 6)); m.scale.setScalar(size); scene.add(m); decals.push(m); if (decals.length > 250) scene.remove(decals.shift()); }
+  function decal(h, size){ const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0); const m = new THREE.Mesh(decalG, decalM); m.position.copy(h.point).addScaledVector(n, .003); m.lookAt(h.point.clone().add(n)); m.rotateZ(rnd(0, 6)); m.scale.setScalar(size); scene.add(m); decals.push(m); if (decals.length > 250) decals.shift().removeFromParent(); }
   const brassG = {}, brassM = {pistola: MAT.brass, rifle: MAT.brass, sniper: MAT.brass, escopeta: MAT.hull};
   for (const k of ['pistola', 'rifle', 'sniper', 'escopeta']) brassG[k] = brassGeo(k);
   const shells = [];
   function eject(w, gun){ const m = new THREE.Mesh(brassG[w], brassM[w]); m.castShadow = true; const p = new THREE.Vector3(); gun.ej.getWorldPosition(p); m.position.copy(p); m.quaternion.copy(camera.quaternion); m.rotateZ(Math.PI/2);
     const q = camera.quaternion, right = new THREE.Vector3(1, 0, 0).applyQuaternion(q), up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), back = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
     const v = right.multiplyScalar(rnd(1.8, 3.2)).add(up.multiplyScalar(rnd(1.4, 2.6))).add(back.multiplyScalar(rnd(.2, 1.1)));
-    scene.add(m); shells.push({m, v, spin: new THREE.Vector3(rnd(-25,25), rnd(-25,25), rnd(-25,25)), b: 0, rest: false, kind: w}); if (shells.length > 160) scene.remove(shells.shift().m); }
-  const groundAt = (x, z) => (Math.abs(x) < 6 && z > -2.2 && z < 2.8) ? .12 : (Math.abs(x) < .9 && z < -.425 && z > -1.175) ? .845 : 0;
+    scene.add(m); shells.push({m, v, spin: new THREE.Vector3(rnd(-25,25), rnd(-25,25), rnd(-25,25)), b: 0, rest: false, kind: w}); if (shells.length > 160) shells.shift().m.removeFromParent(); }
+  const groundAt = (x, z) => MODE === 'mision' ? 0 : (Math.abs(x) < 6 && z > -2.2 && z < 2.8) ? .12 : (Math.abs(x) < .9 && z < -.425 && z > -1.175) ? .845 : 0;
 
   /* ---------- cámara del blanco (PIP) ---------- */
   const spotCam = new THREE.PerspectiveCamera(20, 4/3, .05, 400); let spot = null;
@@ -134,11 +158,12 @@ export async function start(){
 
   /* ---------- estado de las armas (cargador + recámara) ---------- */
   const S = {}; for (const k in WEAP) S[k] = {mag: WEAP[k].cap, ch: 1, spent: false, lock: false, rl: 0, rlEnd: null, mode: WEAP[k].auto ? 'auto' : 'semi'};
+  const RES = {pistola: Infinity, escopeta: Infinity, rifle: Infinity, sniper: Infinity};
   let cur = 'pistola', adsHeld = false, adsK = 0, trigger = false, lastShot = 0, stats = {shots: 0, hits: 0, score: 0}, A = null, conn = null, started = false;
   const audio = new Proxy({}, {get: (o, k) => (...a) => { if (A && A[k]) A[k](...a); }});
   function audioOn(){ try { if (!A) A = makeAudio(); if (A.ac.state === 'suspended') A.ac.resume(); } catch(e) {} }
   addEventListener('keydown', audioOn); addEventListener('click', audioOn); addEventListener('touchstart', audioOn); addEventListener('pointerdown', audioOn);
-  const sendSt = () => { if (conn && conn.open) { const s = S[cur], w = WEAP[cur]; conn.send({t:'st', w: cur, ammo: s.mag + s.ch, mag: s.mag, ch: s.ch, rack: needRack(), rl: s.rl > 0, lock: s.lock, mode: s.mode, cal: calStep}); } };
+  const sendSt = () => { if (conn && conn.open) { const s = S[cur], w = WEAP[cur]; conn.send({t:'st', modo: MODE, w: cur, ammo: s.mag + s.ch, mag: s.mag, ch: s.ch, rack: needRack(), rl: s.rl > 0, lock: s.lock, mode: s.mode, cal: calStep}); } };
   const needRack = () => { const s = S[cur], a = WEAP[cur].action; return (a === 'pump' || a === 'bolt') ? (s.spent || (s.ch === 0 && s.mag > 0)) : (s.lock && s.mag > 0); };
 
   /* ---------- puntería: calibración de 5 puntos (pistola de luz) ---------- */
@@ -160,7 +185,7 @@ export async function start(){
   function startCal(){ calStep = 0; calPts = []; $('help').classList.add('hidden'); adsHeld = false; showCal(); sendSt(); }
   function calShot(){ if (!lastO) return; if (calStep === 0) { ref = hp(lastO); lastRaw = [0, 0]; }
     calPts.push([lastRaw[0], lastRaw[1], CALP[calStep][0], CALP[calStep][1]]); audio.dry(); calStep++;
-    if (calStep >= 5) { const m = solve(calPts); calStep = -1; if (m) { CM = m; toast('✅ Calibrado: la bala va donde apuntás'); } else { CM = null; toast('No salió, tocá CALIBRAR de nuevo'); } }
+    if (calStep >= 5) { const m = solve(calPts); calStep = -1; if (m) { CM = m; toast(MODE === 'mision' ? '✅ Calibrado' : '✅ Calibrado · tocá 🔫 MISIÓN en el celu para jugar'); } else { CM = null; toast('No salió, tocá CALIBRAR de nuevo'); } }
     showCal(); sendSt(); }
 
   /* ---------- balística: proyectiles con gravedad, resistencia del aire y viento ---------- */
@@ -194,6 +219,7 @@ export async function start(){
   function impact(h, b){
     const o = h.object, kind = o.userData.kind, T = o.userData.t, p = h.point, dist = camera.position.distanceTo(p), tof = b.t;
     if (window.__hits) window.__hits.push([kind, +p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3)]);
+    if (o.userData.onHit) { const r = o.userData.onHit(h, b, DMG[b.w] || 1); if (r && b.first && W.onHitCount) W.onHitCount(); return; }
     const info = Math.round(dist) + ' m · ' + Math.round(tof*1000) + ' ms · ' + Math.round(b.v.length()) + ' m/s';
     const credit = (pts, txt, col) => { stats.hits++; stats.score += pts; updHud(); if (b.first) shotInfo(txt + ' · +' + pts + ' · ' + info, col || '#8dff9a'); };
     if (kind === 'paper') {
@@ -232,13 +258,15 @@ export async function start(){
     if (soil) { smoke(p, .9, 1.6, new THREE.Vector3(windNow*.25, .35, 0), 0x9b8564, .55); debris(p, new THREE.MeshStandardMaterial({color: 0x6e5c45}), 6, 1.6, .8); decal(h, .03); }
     else if (kind === 'wood') { debris(p, new THREE.MeshStandardMaterial({color: 0xd9b88a}), 5, 1.4, .6); decal(h, .015); smoke(p, .25, .6, null, 0xd8c8a8, .35); }
     else { sparkBurst(p, 10, 2.5); decal(h, .02); smoke(p, .3, .6, null, 0xaaaaaa, .35); if (kind === 'steelframe' || kind === 'metal') setTimeout(() => audio.thunk(dist, p.x), dist/343*1000); }
-    if (b.first) { updHud(); shotInfo('Fallaste · impacto a ' + Math.round(dist) + ' m', '#ff9a8a'); }
+    if (b.first && MODE !== 'mision') { updHud(); shotInfo('Fallaste · impacto a ' + Math.round(dist) + ' m', '#ff9a8a'); }
   }
 
   /* ---------- acciones del arma ---------- */
   const rec = {p: 0, vp: 0, y: 0, vy: 0, z: 0, vz: 0, r: 0, vr: 0, slide: 0, rack: 0};
   function fire(){
     const s = S[cur], Wp = WEAP[cur], g = GUN[cur];
+    if (W.onShot && W.onShot() === false) { trigger = false; return; }
+    if (W.canFire && !W.canFire()) return;
     if (s.rl > 0) return;
     if (s.ch !== 1 || s.spent) { audio.dry(); s.dryT = performance.now(); updHud(); return; }
     s.ch = 0; lastShot = performance.now(); stats.shots++;
@@ -272,7 +300,7 @@ export async function start(){
   }
   function reload(){
     const s = S[cur], Wp = WEAP[cur];
-    if (s.rl > 0 || s.mag >= Wp.cap) return;
+    if (s.rl > 0 || s.mag >= Wp.cap || RES[cur] <= 0) return;
     if (Wp.action === 'pump') { const n = Wp.cap - s.mag; s.rl = n*Wp.rl[0] + .2; s.rlShells = n; s.rlNext = .2 + Wp.rl[0]; }
     else { s.rl = s.lock || (s.ch === 0 && !s.spent) ? Wp.rl[1] : Wp.rl[0]; audio.mag(false); }
     sendSt(); updHud();
@@ -292,7 +320,7 @@ export async function start(){
     const n = $('need'); let msg = '';
     if (s.rl > 0) msg = 'Recargando…';
     else if (needRack()) msg = Wp.action === 'bolt' ? '⇦ Cerrojo: tirón seco del celu hacia vos' : Wp.action === 'pump' ? '⇦ Bombeá: tirón seco del celu hacia vos' : '⇦ Soltá la corredera: tirón del celu';
-    else if (s.mag + s.ch === 0 || s.lock) msg = (Wp.action === 'semi' ? 'Corredera trabada atrás · ' : 'Sin munición · ') + 'apuntá al piso para recargar';
+    else if (s.mag + s.ch === 0 || s.lock) msg = MODE === 'mision' ? '¡RECARGÁ! Bajá el celu o mantené CUBRIRSE' : (Wp.action === 'semi' ? 'Corredera trabada atrás · ' : 'Sin munición · ') + 'apuntá al piso para recargar';
     n.textContent = msg; n.classList.toggle('hidden', !msg);
   }
 
@@ -310,7 +338,8 @@ export async function start(){
     else if (d.t === 'ads') adsHeld = !!d.v;
     else if (d.t === 'rack') rack();
     else if (d.t === 'reload') reload();
-    else if (d.t === 'w') setWeapon(d.w);
+    else if (d.t === 'w') { if (MODE !== 'mision') setWeapon(d.w); }
+    else if (d.t === 'modo') switchMode(d.m === 'mision' ? 'mision' : 'poligono');
     else if (d.t === 'mode') { const s = S[cur]; if (WEAP[cur].auto) { s.mode = s.mode === 'auto' ? 'semi' : 'auto'; audio.dry(); toast(s.mode === 'auto' ? 'Modo AUTOMÁTICO' : 'Modo SEMIAUTOMÁTICO'); sendSt(); updHud(); } }
   }
   const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let peer = null;
@@ -325,13 +354,37 @@ export async function start(){
   addEventListener('mousedown', e => { if (conn) return; begin(); if (e.button === 2) adsHeld = true; else { trigger = true; fire(); } });
   addEventListener('mouseup', e => { if (conn) return; if (e.button === 2) adsHeld = false; else trigger = false; });
   addEventListener('contextmenu', e => e.preventDefault());
-  addEventListener('keydown', e => { if (conn && !/^[1-4]$/.test(e.key)) return; if (e.key === 'r' || e.key === 'R') reload(); if (e.code === 'Space') rack(); if (e.key === 'b' || e.key === 'B') onData({t: 'mode'}); const w = {1: 'pistola', 2: 'escopeta', 3: 'rifle', 4: 'sniper'}[e.key]; if (w) { begin(); setWeapon(w); } });
+  addEventListener('keydown', e => { if (e.key === 'm' || e.key === 'M') { begin(); switchMode(MODE === 'mision' ? 'poligono' : 'mision'); return; } if (conn && !/^[1-4]$/.test(e.key)) return; if (e.key === 'r' || e.key === 'R') reload(); if (e.code === 'Space') rack(); if (e.key === 'b' || e.key === 'B') onData({t: 'mode'}); const w = {1: 'pistola', 2: 'escopeta', 3: 'rifle', 4: 'sniper'}[e.key]; if (w) { begin(); setWeapon(w); } });
   { let s = ''; for (let i=-5;i<=5;i++) if (i) { s += '<circle cx="' + i*24 + '" cy="0" r="2.4" fill="#000"/>'; if (i > 0) s += '<circle cx="0" cy="' + i*24 + '" r="2.4" fill="#000"/>'; else s += '<circle cx="0" cy="' + i*24 + '" r="2.4" fill="#000"/>'; }
     $('mils').innerHTML = s + '<line x1="-170" y1="0" x2="-6" y2="0" stroke="#000" stroke-width="1.3"/><line x1="6" y1="0" x2="170" y2="0" stroke="#000" stroke-width="1.3"/><line x1="0" y1="-170" x2="0" y2="-6" stroke="#000" stroke-width="1.3"/><line x1="0" y1="6" x2="0" y2="170" stroke="#000" stroke-width="1.3"/><circle cx="0" cy="0" r="1.6" fill="#c00"/>'; }
 
+  /* ---------- modos: polígono / misión ---------- */
+  const fx = {smoke, sparkBurst, debris, decal, glow};
+  const api = {camera, toast, S, WEAP, RES,
+    giveWeapon(w, n){ if (w === 'pistola') { RES.pistola = Infinity; RES.rifle = RES.escopeta = RES.sniper = 0; for (const k in S) Object.assign(S[k], {mag: WEAP[k].cap, ch: 1, spent: false, lock: false, rl: 0}); }
+      else { RES[w] = Math.max(0, n - WEAP[w].cap - 1); Object.assign(S[w], {mag: WEAP[w].cap, ch: 1, spent: false, lock: false, rl: 0}); if (WEAP[w].auto) S[w].mode = 'auto'; }
+      setWeapon(w); },
+    reloading: () => S[cur].rl > 0,
+    coverReload(){ const s = S[cur]; if (s.rl <= 0 && s.mag < WEAP[cur].cap && RES[cur] > 0) reload(); },
+    hurtPhone(){ if (conn && conn.open) conn.send({t: 'hurt'}); }};
+  function switchMode(m){
+    if (m === MODE) { if (m === 'mision' && MIS) MIS.start(); return; }
+    bullets.length = 0; for (const sh of shells) sh.m.removeFromParent(); shells.length = 0; for (const d of decals) d.removeFromParent(); decals.length = 0; for (const p of parts) p.o.removeFromParent(); parts.length = 0;
+    if (m === 'mision') {
+      if (!MIS) { toast('Cargando misión…'); MIS = buildMission({renderer, L, Q, audio, fx, api}); MIS.scene.traverse(o => { if (!o.material) return; for (const mm of [].concat(o.material)) if (mm.envMapIntensity !== undefined) mm.envMapIntensity = .45; }); }
+      scene = MIS.scene; W = MIS; MODE = 'mision'; for (const id of ['stats', 'wind']) $(id).classList.add('hidden'); $('help').classList.add('hidden');
+      scene.add(camera, fl1, fl2, muzzleLight, sparks); MIS.start();
+    } else {
+      if (MIS) MIS.stop(); scene = rangeScene; W = RANGE_W; MODE = 'poligono'; baseY = baseP = 0; camera.position.set(0, 1.62, .15); renderer.domElement.style.filter = '';
+      for (const k in RES) RES[k] = Infinity; for (const id of ['stats', 'wind']) $(id).classList.remove('hidden');
+      scene.add(camera, fl1, fl2, muzzleLight, sparks); setWeapon('pistola');
+    }
+    sendSt(); updHud();
+  }
+
   /* ---------- bucle principal ---------- */
   let tuneT0 = performance.now(), prevRaw = performance.now(), fpsRaw = 16, fpsShow = 60, prev = performance.now(), fpsAcc = 0, fpsN = 0, tuned = 0, time = 0;
-  const tmp = new THREE.Vector3(), qRel = new THREE.Quaternion(), eRel = new THREE.Euler(0, 0, 0, 'YXZ'), qRec = new THREE.Quaternion(), eRec = new THREE.Euler(), vA = new THREE.Vector3(), vB = new THREE.Vector3();
+  const tmp = new THREE.Vector3(), qAim = new THREE.Quaternion(), qRel = new THREE.Quaternion(), eRel = new THREE.Euler(0, 0, 0, 'YXZ'), qRec = new THREE.Quaternion(), eRec = new THREE.Euler(), vA = new THREE.Vector3(), vB = new THREE.Vector3();
   function loop(now){
     const dt = Math.min(.05, (now - prev)/1000) || .016; prev = now; time += dt;
     // calidad adaptativa: si la tele no da, baja detalle
@@ -341,21 +394,23 @@ export async function start(){
         if (tuned === 1) PR = .85; else if (tuned === 2) { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); }
         else if (tuned === 3) { if (W.grassMesh) W.grassMesh.visible = false; PR = .7; } else if (tuned === 4) PR = .6; else PR = .5;
         renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight); } }
-    const Wp = WEAP[cur], s = S[cur], g = GUN[cur];
+    const Wp = WEAP[cur], s = S[cur], g = GUN[cur], MISM = MODE === 'mision', ts = W.timeScale || 1, dtw = dt*ts;
     // viento con ráfagas
     windT -= dt; if (windT <= 0) { windT = rnd(6, 14); wind = clamp(wind + rnd(-1.5, 1.5), -4.5, 4.5); }
-    windNow += (wind + Math.sin(time*.7)*.6 - windNow)*dt*.5;
+    windNow += (wind + Math.sin(time*.7)*.6 - windNow)*dt*.5; if (MISM) windNow = 0;
     $('wind').textContent = 'Viento ' + Math.abs(windNow).toFixed(1) + ' m/s ' + (windNow > 0 ? '→' : '←');
-    W.update(dt, time, windNow);
+    if (MISM) W.coverIn = adsHeld || (!!conn && calStep < 0 && lastRaw[1] < -.55);
+    W.update(MISM ? dtw : dt, time, windNow);
+    if (MISM && cur !== 'pistola' && RES[cur] <= 0 && s.mag === 0 && (s.ch === 0 || s.spent) && s.rl <= 0) { setWeapon('pistola'); toast('Sin balas: volvés a la pistola'); }
     // recarga
     if (s.rl > 0) {
       s.rl -= dt;
-      if (Wp.action === 'pump') { s.rlNext -= dt; if (s.rlNext <= 0 && s.mag < Wp.cap) { s.mag++; s.rlNext = Wp.rl[0]; audio.shell(); sendSt(); updHud(); } if (s.mag >= Wp.cap) s.rl = 0; }
-      if (s.rl <= 0) { s.rl = 0; if (Wp.action !== 'pump') { const wasEmpty = s.lock || (s.ch === 0 && !s.spent); s.mag = Wp.cap; audio.mag(true);
+      if (Wp.action === 'pump') { s.rlNext -= dt; if (s.rlNext <= 0 && s.mag < Wp.cap && RES[cur] > 0) { s.mag++; RES[cur]--; s.rlNext = Wp.rl[0]; audio.shell(); sendSt(); updHud(); } if (s.mag >= Wp.cap || RES[cur] <= 0) s.rl = 0; }
+      if (s.rl <= 0) { s.rl = 0; if (Wp.action !== 'pump') { const wasEmpty = s.lock || (s.ch === 0 && !s.spent); const add = Math.min(Wp.cap - s.mag, RES[cur]); s.mag += add; RES[cur] -= add; audio.mag(true);
           if (Wp.action === 'semi' && wasEmpty) { s.lock = false; s.mag--; s.ch = 1; setTimeout(() => audio.rack(cur), 150); rec.slide = 1; } }
         sendSt(); updHud(); } }
     if (trigger && Wp.auto && s.mode === 'auto' && now - lastShot > Wp.rate*1000) fire();
-    if (conn && calStep < 0 && lastRaw[1] < -.85) { downT += dt; if (downT > .35 && s.rl <= 0) { reload(); downT = -1; } } else if (lastRaw[1] > -.6) downT = 0;
+    if (!MISM && conn && calStep < 0 && lastRaw[1] < -.85) { downT += dt; if (downT > .35 && s.rl <= 0) { reload(); downT = -1; } } else if (lastRaw[1] > -.6) downT = 0;
     // puntería y resorte del retroceso
     const sm = 1 - Math.exp(-dt*30); ndc.x += (ndcT.x - ndc.x)*sm; ndc.y += (ndcT.y - ndc.y)*sm;
     adsK += (((cur === 'sniper' ? adsHeld : true) && calStep < 0 ? 1 : 0) - adsK)*(1 - Math.exp(-dt*11));
@@ -369,17 +424,20 @@ export async function start(){
     aimY = Math.atan(ndc.x*tanH) + swY + rec.y*.5; aimP = Math.atan(ndc.y*tanV) + swP + rec.p;
     const follow = scoped ? 1 : .06*(1 - adsK);
     camY += (aimY*follow - camY)*(scoped ? 1 : 1 - Math.exp(-dt*6)); camP += ((aimP - (scoped ? 0 : rec.p*.6))*follow - camP)*(scoped ? 1 : 1 - Math.exp(-dt*6));
-    camera.rotation.set(camP + rec.p*.15, -camY, rec.r*.06);
+    if (MISM) { const c = W.cam, k = c.shake; baseY = c.yaw; baseP = c.pitch; camera.position.copy(c.pos); if (k > 0) camera.position.add(tmp.set(rnd(-1, 1)*k*.04, rnd(-1, 1)*k*.04, 0)); }
+    const shk = MISM ? W.cam.shake : 0;
+    camera.rotation.set(baseP + camP + rec.p*.15 + rnd(-1, 1)*shk*.012, -(baseY + camY) + rnd(-1, 1)*shk*.012, rec.r*.06 + rnd(-1, 1)*shk*.02);
     const fov = scoped ? 60/Wp.ads : 60; if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    aimE.set(aimP, -aimY, 0, 'YXZ'); aimDir.set(0, 0, -1).applyEuler(aimE);
+    aimE.set(baseP + aimP, -(baseY + aimY), 0, 'YXZ'); aimDir.set(0, 0, -1).applyEuler(aimE);
     // el arma se mueve con tu mano: en la mira, la línea de mira pasa exacto por donde apuntás
-    eRel.set(aimP - camP - rec.p*.15, -(aimY - camY), 0, 'YXZ'); qRel.setFromEuler(eRel);
-    eRec.set(rec.p*1.2 + (s.rl > 0 ? .55 : 0), (1 - adsK)*g.rot, rec.r*.5 + (s.rl > 0 ? .4 : 0)); qRec.setFromEuler(eRec);
+    qAim.setFromEuler(aimE); qRel.copy(camera.quaternion).invert().multiply(qAim);
+    const cvK = MISM ? W.cam.coverK : 0;
+    eRec.set(rec.p*1.2 + g.rlK*(.55 - adsK*.35) - cvK*.9, (1 - adsK)*g.rot, rec.r*.5 + g.rlK*(.4 - adsK*.25)); qRec.setFromEuler(eRec);
     vA.set(g.hip[0], g.hip[1], g.hip[2]); vB.set(g.ads[0], g.ads[1], g.ads[2]).applyQuaternion(qRel);
     g.rlK = (g.rlK || 0) + ((s.rl > 0 ? 1 : 0) - (g.rlK || 0))*(1 - Math.exp(-dt*9));
-    g.g.position.copy(vA).lerp(vB, adsK); g.g.position.z += rec.z*.06; g.g.position.y -= g.rlK*.09;
+    g.g.position.copy(vA).lerp(vB, adsK); g.g.position.z += rec.z*.06; g.g.position.y -= g.rlK*(.09 + adsK*.06) + cvK*.22;
     g.g.quaternion.copy(qRel).multiply(qRec);
-    g.g.visible = !scoped; if (g.stock) for (const m of g.stock) m.visible = adsK < .6;
+    for (const k in GUN) GUN[k].g.visible = k === cur && !scoped; if (g.stock) for (const m of g.stock) m.visible = adsK < .6;
     if (g.slide) g.slide.position.z = (s.lock ? 1 : rec.slide)*g.travel;
     if (g.pump) g.pump.position.z = Math.sin(Math.min(1, rec.rack)*Math.PI)*g.travel;
     if (g.bolt) { const k = Math.sin(Math.min(1, rec.rack)*Math.PI); g.bolt.position.z = k*g.travel + (cur === 'rifle' ? rec.slide*.03 : 0); if (cur === 'sniper') g.bolt.rotation.z = (s.spent ? .9 : k > .05 ? .9 : 0)*-1*0; }
@@ -394,12 +452,13 @@ export async function start(){
     if (scoped) { const sc = $('scope').style; sc.setProperty('--sx', (50 + rec.y*60) + '%'); sc.setProperty('--sy', (50 - rec.p*80) + '%'); }
     $('vig').style.opacity = scoped ? 0 : .55 + adsK*.35;
     // fogonazo
-    if (flashT > 0) { flashT -= dt; if (flashT <= 0) fl1.visible = fl2.visible = false; }
-    muzzleLight.intensity *= Math.exp(-dt*45);
+    if (flashT > 0) { flashT -= dtw; if (flashT <= 0) fl1.visible = fl2.visible = false; }
+    muzzleLight.intensity *= Math.exp(-dtw*45);
     // proyectiles
-    stepBullets(dt);
+    if (window.__noRender) scene.updateMatrixWorld();
+    stepBullets(dtw);
     // platos de tiro
-    if (cur === 'escopeta' && started && calStep < 0) { clayT -= dt; if (clayT <= 0) { launchClay(); clayT = rnd(3.5, 5); } }
+    if (!MISM && cur === 'escopeta' && started && calStep < 0) { clayT -= dt; if (clayT <= 0) { launchClay(); clayT = rnd(3.5, 5); } }
     for (const c of clays) { if (c.dead) continue; c.v.y -= G*dt; c.v.x += (windNow - c.v.x)*.02*dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.y += dt*30; if (c.m.position.y < 0) { c.dead = true; c.m.visible = false; } }
     for (let i=clays.length-1;i>=0;i--) if (clays[i].dead && !clays[i].m.visible) { const k = W.hittables.indexOf(clays[i].m); if (k >= 0) W.hittables.splice(k, 1); scene.remove(clays[i].m); clays.splice(i, 1); }
     // botellas/latas que vuelan y vuelven
@@ -407,10 +466,11 @@ export async function start(){
       if (B.kind === 'can' && B.dead > 0) { B.v.y -= G*dt; B.m.position.addScaledVector(B.v, dt); B.m.rotation.x += B.av.x*dt; B.m.rotation.z += B.av.z*dt; if (B.m.position.y < .06) { B.m.position.y = .06; B.v.multiplyScalar(.3); B.v.y = Math.abs(B.v.y)*.4; } }
       if (B.dead <= 0) { B.dead = 0; B.m.visible = true; B.m.position.copy(B.home); B.m.rotation.set(0, 0, 0); } }
     // partículas
+    { const dt = dtw;
     for (const p of parts) { p.life -= dt;
       if (p.kind === 'smoke') { const k = 1 - p.life/p.max; p.o.position.addScaledVector(p.v, dt); p.v.multiplyScalar(1 - dt*.8); p.o.scale.setScalar(p.size*(.3 + k*1.8)); p.o.material.opacity = Math.max(0, p.op*(1 - k)*(k < .1 ? k*10 : 1)); }
       else { p.v.y -= G*dt; p.o.position.addScaledVector(p.v, dt); p.o.rotation.x += p.spin.x*dt; p.o.rotation.y += p.spin.y*dt; const gy = groundAt(p.o.position.x, p.o.position.z); if (p.o.position.y < gy + .005) { p.o.position.y = gy + .005; p.v.multiplyScalar(.3); p.v.y = Math.abs(p.v.y)*.25; p.spin.multiplyScalar(.5); } }
-      if (p.life <= 0) scene.remove(p.o); }
+      if (p.life <= 0) p.o.removeFromParent(); }
     for (let i=parts.length-1;i>=0;i--) if (parts[i].life <= 0) parts.splice(i, 1);
     for (let i=0;i<SPN;i++) if (spLife[i] > 0) { spLife[i] -= dt; spVel[i*3+1] -= G*dt; spPos[i*3] += spVel[i*3]*dt; spPos[i*3+1] += spVel[i*3+1]*dt; spPos[i*3+2] += spVel[i*3+2]*dt; if (spLife[i] <= 0) spPos[i*3+1] = -999; }
     sparkG.attributes.position.needsUpdate = true;
@@ -418,13 +478,13 @@ export async function start(){
     for (const sh of shells) { if (sh.rest) continue; sh.v.y -= G*dt; sh.m.position.addScaledVector(sh.v, dt); sh.m.rotation.x += sh.spin.x*dt; sh.m.rotation.y += sh.spin.y*dt; sh.m.rotation.z += sh.spin.z*dt;
       const gy = groundAt(sh.m.position.x, sh.m.position.z) + .005;
       if (sh.m.position.y < gy && sh.v.y < 0) { sh.m.position.y = gy; if (sh.b < 3) { audio.brass(sh.kind); sh.b++; } sh.v.y = -sh.v.y*.35; sh.v.x *= .55; sh.v.z *= .55; sh.spin.multiplyScalar(.45);
-        if (Math.abs(sh.v.y) < .25) { sh.rest = true; sh.m.rotation.set(Math.PI/2, rnd(0, 6.28), 0, 'YXZ'); } } }
+        if (Math.abs(sh.v.y) < .25) { sh.rest = true; sh.m.rotation.set(Math.PI/2, rnd(0, 6.28), 0, 'YXZ'); } } } }
     // render
     if (window.__noRender) { requestAnimationFrame(loop); return; }
     renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
     renderer.render(scene, camera);
     const sf = $('spotf');
-    if (spot && now < spot.until && !scoped && tuned < 2) {
+    if (spot && now < spot.until && !scoped && tuned < 2 && !MISM) {
       const w = Math.round(innerWidth*.27), h = Math.round(w*.75); sf.style.width = (w + 6) + 'px'; sf.style.height = (h + 6) + 'px'; sf.classList.remove('hidden');
       g.g.visible = false; renderer.setScissorTest(true); renderer.setScissor(21, 21, w, h); renderer.setViewport(21, 21, w, h); spotCam.aspect = w/h; spotCam.updateProjectionMatrix();
       renderer.render(scene, spotCam); renderer.setScissorTest(false); g.g.visible = true;
@@ -433,6 +493,6 @@ export async function start(){
   }
   prog('Escaneá el QR con la cámara del celu'); if (peer && peer.open) $('st').textContent = 'Escaneá el QR con la cámara del celu';
   requestAnimationFrame(loop);
-  window.__tiro = {get fps(){ return fpsShow; }, ndc, renderer, scene, onData, setWeapon, fire, rack, reload, get stats(){ return stats; }, camera, S, ndcT, startCal, get calStep(){ return calStep; }, get CM(){ return CM; }, get cur(){ return cur; }, begin, setAds: v => { adsHeld = v; }, setTrig: v => { trigger = v; if (v) fire(); }, W, theta, get Q(){ return Q; }, get tuned(){ return tuned; }};
+  window.__tiro = {switchMode, get MIS(){ return MIS; }, get MODE(){ return MODE; }, RES, get fps(){ return fpsShow; }, ndc, renderer, scene, onData, setWeapon, fire, rack, reload, get stats(){ return stats; }, camera, S, ndcT, startCal, get calStep(){ return calStep; }, get CM(){ return CM; }, get cur(){ return cur; }, begin, setAds: v => { adsHeld = v; }, setTrig: v => { trigger = v; if (v) fire(); }, W, theta, get Q(){ return Q; }, get tuned(){ return tuned; }};
 }
 start();

@@ -52,6 +52,8 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
 #pw b{font:900 22px system-ui}
 #pw span{font:900 34px ui-monospace,Consolas,monospace;color:var(--ac)}
 #pst{text-align:center;font-size:15px;opacity:.85;min-height:20px}
+#pmodo{display:grid;grid-template-columns:1fr 1fr;gap:8px}#pmodo button{padding:12px 2px;font-size:15px;background:#20262f;color:var(--ink);min-height:0}#pmodo button.on{background:#ff3b2f;color:#fff}
+#phurt{position:fixed;inset:0;pointer-events:none;z-index:21;opacity:0;background:radial-gradient(ellipse at center,rgba(255,0,0,.1) 30%,rgba(255,0,0,.85) 100%)}
 #wsel{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #wsel button{padding:12px 2px;font-size:14px;background:#20262f;color:var(--ink);min-height:0}
 #wsel button.on{background:var(--ac);color:#140800}
@@ -108,6 +110,7 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
 
 <div id="help" class="hidden">
   <h2>Cómo se usa</h2>
+  En el celu elegí <b>🎯 POLÍGONO</b> (practicar) o <b>🔫 MISIÓN</b> (arcade: te disparan, cubrite bajando el celu o manteniendo CUBRIRSE).<br>
   1. Agarrá el celu como una pistola, <b>apuntando a la tele</b>, pantalla para arriba.<br>
   2. Calibración: van a aparecer 5 círculos (centro y esquinas). Apuntá a cada uno con el celu y tocá <b>MARCAR</b>. Después la bala va justo donde apuntás.<br>
   3. Siempre estás apuntando por la mira del arma. Con el francotirador, mantené <b>MIRA 8x</b> para mirar por la mira telescópica.<br>
@@ -122,12 +125,13 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
   <p id="pst">Tocá CONECTAR y aceptá los permisos de movimiento.</p>
   <button id="pcon">CONECTAR</button>
   <div id="pgame" class="hidden" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+    <div id="pmodo"><button data-m="poligono">🎯 POLÍGONO</button><button data-m="mision">🔫 MISIÓN</button></div>
     <div id="wsel"><button data-w="pistola">Pistola</button><button data-w="escopeta">Escopeta</button><button data-w="rifle">Rifle</button><button data-w="sniper">Sniper</button></div>
     <div id="prow"><div id="rack">⇩ deslizá para bombear / cerrojo ⇩</div><button class="sec hidden" id="pmode">SEMI</button></div>
     <div id="pads"><div id="ads">APUNTAR<br>(mantené)</div><div id="trig">DISPARAR</div></div>
   </div>
   <label id="hap"><input type="checkbox" switch></label>
-  <div id="pflash"></div><div id="pburst"></div>
+  <div id="pflash"></div><div id="phurt"></div><div id="pburst"></div>
 </div>
 
 <script>
@@ -186,7 +190,7 @@ function phone(code){
   function render(){
     const tg = $('trig'); tg.textContent = st.cal >= 0 ? 'MARCAR PUNTO ' + (st.cal + 1) + '/5' : 'DISPARAR';
     if (st.cal >= 0) say('CALIBRANDO: apuntá con el celu al círculo naranja de la tele (como si fuera un arma) y tocá MARCAR.'); else if (st.cal === -1 && $('pst').textContent.indexOf('CALIBRANDO') === 0) say('Listo. La bala va donde apuntás. Si se corre, tocá CALIBRAR.');
-    $('pwn').textContent = WEAP[st.w].name; $('pam').innerHTML = st.rl ? '…' : st.mag + ' <small>+ ' + (st.ch ? 1 : 0) + '</small>'; $('ads').style.display = st.w === 'sniper' ? '' : 'none'; $('ads').innerHTML = 'MIRA 8x<br>(mantené)'; const pm = $('pmode'); pm.classList.toggle('hidden', !WEAP[st.w].auto); pm.textContent = st.mode === 'auto' ? 'AUTO' : 'SEMI';
+    $('pwn').textContent = WEAP[st.w].name; $('pam').innerHTML = st.rl ? '…' : st.mag + ' <small>+ ' + (st.ch ? 1 : 0) + '</small>'; const mis = st.modo === 'mision'; $('wsel').style.display = mis ? 'none' : ''; for (const b of $('pmodo').querySelectorAll('button')) b.classList.toggle('on', b.dataset.m === (st.modo || 'poligono')); $('ads').style.display = (mis || st.w === 'sniper') ? '' : 'none'; $('ads').innerHTML = mis ? 'CUBRIRSE<br>(mantené)' : 'MIRA 8x<br>(mantené)'; const pm = $('pmode'); pm.classList.toggle('hidden', !WEAP[st.w].auto); pm.textContent = st.mode === 'auto' ? 'AUTO' : 'SEMI';
     for (const b of $('wsel').querySelectorAll('button')) b.classList.toggle('on', b.dataset.w === st.w);
     const r = $('rack'); r.classList.toggle('go', st.rack); r.textContent = st.rack ? (st.w === 'sniper' ? '⇩ CERROJO: tirón o deslizá ⇩' : st.w === 'escopeta' ? '⇩ BOMBEÁ: tirón o deslizá ⇩' : '⇩ SOLTÁ LA CORREDERA ⇩') : st.lock ? 'Corredera trabada · apuntá al piso' : (WEAP[st.w].rack ? '⇩ deslizá para bombear / cerrojo ⇩' : 'Recargar: apuntá al piso');
   }
@@ -214,7 +218,7 @@ function phone(code){
     peer.on('open', () => {
       conn = peer.connect(ROOM(code), {serialization:'json'});
       conn.on('open', () => { $('pcon').classList.add('hidden'); $('ptop').classList.remove('hidden'); $('pgame').classList.remove('hidden'); say('Mirá la tele: en unos segundos arranca la calibración.'); render(); iosTick(1); });
-      conn.on('data', d => { if (d.t === 'st') { st = d; render(); } });
+      conn.on('data', d => { if (d.t === 'st') { st = d; render(); } else if (d.t === 'hurt') { const f = $('phurt'); f.style.transition = 'none'; f.style.opacity = 1; void f.offsetWidth; f.style.transition = 'opacity .8s'; f.style.opacity = 0; try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch(e) {} } });
       conn.on('close', () => say('Se cortó. Recargá la página.'));
     });
     addEventListener('deviceorientation', e => {
@@ -234,6 +238,7 @@ function phone(code){
   $('pmode').onclick = () => { send({t:'mode'}); if (A) A.click(); };
   $('prel').onclick = () => send({t:'reload'});
   for (const b of $('wsel').querySelectorAll('button')) b.onclick = () => send({t:'w', w:b.dataset.w});
+  for (const b of $('pmodo').querySelectorAll('button')) b.onclick = () => { send({t:'modo', m:b.dataset.m}); if (A) A.click(); };
   const trig = $('trig'), ads = $('ads'), rack = $('rack');
   trig.addEventListener('touchstart', e => {
     e.preventDefault(); trig.classList.add('on'); send({t:'fire', v:1}); bang();
@@ -254,7 +259,7 @@ function phone(code){
 function tv(){
   window.FMT = {base: 'tiro/'};
   $('st').textContent = 'Cargando el polígono 3D…'; $('load').style.width = '30%';
-  const s = document.createElement('script'); s.src = 'tiro/app.js?v=5';
+  const s = document.createElement('script'); s.src = 'tiro/app.js?v=6';
   s.onload = () => { $('load').style.width = '100%'; setTimeout(() => $('load').classList.add('hidden'), 600); };
   s.onerror = () => { $('st').textContent = 'No cargó el motor 3D. Recargá la página.'; };
   document.body.appendChild(s);

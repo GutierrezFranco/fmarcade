@@ -6,9 +6,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export const rnd = (a, b) => a + Math.random()*(b - a);
 
 /* ---------- utilidades de texturas procedurales ---------- */
-function cnv(w, h){ const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-function tex(c, rep, srgb){ const t = new THREE.CanvasTexture(c); if (srgb !== false) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } return t; }
-function normalFrom(hc, strength){ // mapa de normales a partir de un canvas de alturas (gris)
+export function cnv(w, h){ const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+export function tex(c, rep, srgb){ const t = new THREE.CanvasTexture(c); if (srgb !== false) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } return t; }
+export function normalFrom(hc, strength){ // mapa de normales a partir de un canvas de alturas (gris)
   const w = hc.width, h = hc.height, src = hc.getContext('2d').getImageData(0, 0, w, h).data;
   const out = cnv(w, h), og = out.getContext('2d'), id = og.createImageData(w, h), d = id.data;
   const H = (x, y) => src[(((y + h) % h)*w + ((x + w) % w))*4]/255;
@@ -19,7 +19,7 @@ function normalFrom(hc, strength){ // mapa de normales a partir de un canvas de 
   }
   og.putImageData(id, 0, 0); return out;
 }
-function speckle(g, w, h, n, cols, rmin, rmax, a0, a1){ for (let i=0;i<n;i++){ g.globalAlpha = rnd(a0 || .2, a1 || .7); g.fillStyle = cols[Math.random()*cols.length|0]; g.beginPath(); g.arc(Math.random()*w, Math.random()*h, rnd(rmin, rmax), 0, 6.283); g.fill(); } g.globalAlpha = 1; }
+export function speckle(g, w, h, n, cols, rmin, rmax, a0, a1){ for (let i=0;i<n;i++){ g.globalAlpha = rnd(a0 || .2, a1 || .7); g.fillStyle = cols[Math.random()*cols.length|0]; g.beginPath(); g.arc(Math.random()*w, Math.random()*h, rnd(rmin, rmax), 0, 6.283); g.fill(); } g.globalAlpha = 1; }
 function noiseCanvas(w, h, base, cols, n, rmax){ const c = cnv(w, h), g = c.getContext('2d'); g.fillStyle = base; g.fillRect(0, 0, w, h); speckle(g, w, h, n, cols, .4, rmax); return c; }
 
 function gravel(){
