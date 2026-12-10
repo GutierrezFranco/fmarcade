@@ -208,7 +208,7 @@ export function buildMission(ctx){
 
   /* ================= jugador ================= */
   const player = {lives: 5, max: 6, score: 0, combo: 0, comboT: 0, inv: 0, shots: 0, hits: 0, heads: 0, kills: 0, t0: 0, hurtN: 0, dead: false,
-    hurt(msg){ if (this.inv > 0 || this.dead || !M.active) return; this.lives--; this.hurtN++; this.inv = 1.3; this.combo = 0; M.cam.shake = 1; audio.hurt(); api.hurtPhone();
+    hurt(msg, who){ if (this.inv > 0 || this.dead || !M.active) return; this.lives--; this.hurtN++; this.inv = 1.3; this.combo = 0; M.cam.shake = 1; audio.hurt(); api.hurtPhone(who); if (M.duo && who != null) msg = (msg ? msg + ' · ' : '') + '¡LE DIERON AL JUGADOR ' + (who + 1) + '!';
       const d = q('.dmg'); d.style.transition = 'none'; d.style.opacity = 1; void d.offsetWidth; d.style.transition = 'opacity .9s'; d.style.opacity = 0;
       if (msg) banner(msg, null, 1); updLives(); if (this.lives <= 0) gameOver(); },
     add(pts, p, txt){ this.combo++; this.comboT = 2.2; const mult = 1 + Math.min(4, Math.floor(this.combo/4)); this.score += pts*mult; q('.score').textContent = this.score.toLocaleString('es-AR');
@@ -313,7 +313,7 @@ export function buildMission(ctx){
     const n = new THREE.Mesh(new THREE.ConeGeometry(.045, .16, 10), new THREE.MeshStandardMaterial({color: 0x222, metalness: .5})); n.rotation.x = Math.PI/2; n.position.z = .33; g.add(n); return g; })();
   function fireRocket(from, speed, big){ const m = rocketG.clone(); m.position.copy(from); if (big) m.scale.setScalar(1.6); scene.add(m);
     const fl = new THREE.Sprite(new THREE.SpriteMaterial({map: fireT, color: 0xffa040, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false})); fl.scale.setScalar(.7); fl.position.z = -.35; m.add(fl);
-    const tgt = M.cam.pos.clone().add(V(rnd(-.3, .3), -.2, 0)); const P = {kind: 'rocket', m, v: tgt.clone().sub(from).normalize().multiplyScalar(speed), speed, done: false, smokeT: 0};
+    const who = pickTgt(), tgt = M.cam.pos.clone().add(V(who == null ? rnd(-.3, .3) : (who ? .5 : -.5), -.2, 0)); const P = {kind: 'rocket', m, v: tgt.clone().sub(from).normalize().multiplyScalar(speed), speed, done: false, smokeT: 0, who};
     m.lookAt(tgt);
     m.traverse(o => { if (o.isMesh) { o.userData.onHit = () => { if (P.done) return false; P.done = true; scene.remove(m); m.traverse(x => unhit(x)); explode(m.position.clone(), 2.5, true); player.add(120, m.position, '¡COHETE DERRIBADO!'); return true; }; H(o, 'rocket'); } });
     projectiles.push(P); audio.rocket(); return P; }
@@ -386,7 +386,7 @@ export function buildMission(ctx){
     si++; st = STAGES[si]; sT = 0; if (!st) return;
     // limpiar cuerpos de la zona anterior
     for (let i=enemies.length-1;i>=0;i--) if (enemies[i].dead) { scene.remove(enemies[i].root); enemies.splice(i, 1); }
-    if (st.type === 'intro') { cam.pos.set(...st.pos); setLook(V(...st.look)); banner('OPERACIÓN DEPÓSITO 7', 'Entrá, limpiá la zona y salí vivo', 3); }
+    if (st.type === 'intro') { cam.pos.set(...st.pos); setLook(V(...st.look)); banner('OPERACIÓN DEPÓSITO 7', M.duo ? 'Modo 2 jugadores · cada uno se cubre con su celu' : 'Entrá, limpiá la zona y salí vivo', 3); }
     if (st.type === 'move' || st.type === 'run') { st.u = 0; if (st.look !== 'path') setLook(V(...st.look)); }
     if (st.type === 'fight') { wave = -1; waveDelay = .4; setLook(V(...st.look)); banner(st.name, si === 2 ? 'Bajá el celu (o mantené CUBRIRSE) para cubrirte y recargar' : null, 2); }
     if (st.type === 'run') { runHeliPhase = 0; banner('¡CORRÉ!', null, 1); }
@@ -396,14 +396,15 @@ export function buildMission(ctx){
 
   /* ---------- lógica de enemigos por cuadro ---------- */
   const tmpV = V(0, 0, 0), up = V(0, 1, 0);
-  function camHidden(){ return cam.coverK > .55; }
+  function camHidden(t){ return cam.coverK > .55 || !!(M.duo && t != null && M.coverOf && M.coverOf[t]); }
+  const pickTgt = () => M.duo ? (Math.random()*2|0) : null;
   function enemyShoot(E){
     const mp = new THREE.Vector3(); E.muz.getWorldPosition(mp); enemyFlash(mp); const dist = mp.distanceTo(cam.pos); audio.enemyShot(dist, clamp((mp.x - cam.pos.x)/15, -1, 1));
     if (E.kind === 'rpg') { fireRocket(mp, 15); return; }
     if (E.kind === 'grenade') { throwGrenade(E); return; }
-    const tgt = cam.pos.clone().add(V(rnd(-.4, .4), rnd(-.3, .2), 0));
-    if (camHidden()) { const cp = cam.pos.clone().add(V(rnd(-.5, .5), -.25, -.55)); tracer(mp, cp); fx.sparkBurst(cp, 10, 2); audio.ric(); }
-    else { tracer(mp, tgt); player.hurt(E.kind === 'heavy' ? '¡ESCOPETAZO!' : null); }
+    const who = pickTgt(), tgt = cam.pos.clone().add(V(who == null ? rnd(-.4, .4) : (who ? .5 : -.5), rnd(-.3, .2), 0));
+    if (camHidden(who)) { const cp = cam.pos.clone().add(V(rnd(-.5, .5), -.25, -.55)); tracer(mp, cp); fx.sparkBurst(cp, 10, 2); audio.ric(); }
+    else { tracer(mp, tgt); player.hurt(E.kind === 'heavy' ? '¡ESCOPETAZO!' : null, who); }
   }
   function updEnemy(E, dt){
     const R = E.root, toCam = tmpV.copy(cam.pos).sub(R.position); toCam.y = 0; const faceCam = Math.atan2(toCam.x, toCam.z);
@@ -468,7 +469,7 @@ export function buildMission(ctx){
   /* ---------- jefe: helicóptero ---------- */
   let bossPhase = 0;
   function bossStart(){
-    bossPhase = 0; heli.g.visible = true; heli.alive = true; heli.dying = 0; heli.max = heli.hp = 80; heli.pts = 5000; heli.enable(true); api.giveWeapon('rifle', 150);
+    bossPhase = 0; heli.g.visible = true; heli.alive = true; heli.dying = 0; heli.max = heli.hp = 80; heli.pts = 5000; heli.enable(true); api.giveAll('rifle', 150);
     heli.g.position.set(-60, 30, -280); heli.target.set(-6, 11, -238); heli.atkT = 3.5; audio.rotorLevel(1);
     bossBar(true, 1, 'HELICÓPTERO DE ATAQUE'); banner('¡HELICÓPTERO!', 'Te tiraron una AMETRALLADORA · cubrite cuando te apunte', 2.6); audio.music(2);
     setTimeout(() => { if (M.active && st && st.type === 'boss') startWave([{from: [-20, 0, -250], to: [-8.4, 0, -229.4], crouch: 1}, {from: [20, 0, -250], to: [9.4, 0, -233.4], crouch: 1}]); }, 5000);
@@ -480,7 +481,7 @@ export function buildMission(ctx){
     if (A.t < A.tele) { HL.ring.scale.setScalar(.3 - .18*A.t/A.tele); HL.ring.material.opacity = .5 + .5*Math.abs(Math.sin(A.t*14)); return; }
     HL.ring.visible = false;
     if (A.type === 'gun') { if (A.n === 0) { const mp = new THREE.Vector3(); HL.muz.getWorldPosition(mp); for (let i=0;i<6;i++) setTimeout(() => { tracer(mp, cam.pos.clone().add(V(rnd(-1.5, 1.5), rnd(-1, .5), 0))); enemyFlash(mp); audio.enemyShot(30, 0); }, i*70);
-        if (camHidden()) { for (let i=0;i<8;i++) fx.sparkBurst(cam.pos.clone().add(V(rnd(-1.5, 1.5), -.3, -.6)), 5, 2); audio.ric(); } else player.hurt('¡TE AMETRALLÓ!'); A.n = 1; }
+        const who = pickTgt(); if (camHidden(who)) { for (let i=0;i<8;i++) fx.sparkBurst(cam.pos.clone().add(V(rnd(-1.5, 1.5), -.3, -.6)), 5, 2); audio.ric(); } else player.hurt('¡TE AMETRALLÓ!', who); A.n = 1; }
       if (A.t > A.tele + .6) { HL.atk = null; HL.atkT = rnd(2.2, 3.6); } }
     else { if (A.n < 3 && A.t > A.tele + A.n*.55) { const mp = new THREE.Vector3(); HL.body.localToWorld(mp.set((A.n % 2 ? 1 : -1)*1.55, -.35, 1.1)); fireRocket(mp, inRun ? 9 : 13, true); A.n++; }
       if (A.n >= 3 && A.t > A.tele + 2) { HL.atk = null; HL.atkT = rnd(2.4, 3.8); } }
@@ -526,7 +527,7 @@ export function buildMission(ctx){
     heli.g.visible = false; heli.alive = false; heli.dying = 0; heli.enable(false); heli.g.rotation.set(0, 0, 0); heli.spin = 0; heli.vel.set(0, 0, 0);
     Object.assign(player, {lives: 5, score: 0, combo: 0, inv: 0, shots: 0, hits: 0, heads: 0, kills: 0, hurtN: 0, dead: false, t0: performance.now()});
     q('.score').textContent = '0'; q('.combo').textContent = ''; q('.res').style.display = 'none'; bossBar(false); updLives(); teleCount = 0; M.ended = false;
-    hud.style.display = 'block'; si = -1; M.active = true; slowT = 0; M.timeScale = 1; audio.music(1); api.giveWeapon('pistola');
+    hud.style.display = 'block'; si = -1; M.active = true; slowT = 0; M.timeScale = 1; audio.music(1); api.giveAll('pistola');
     next();
   };
   M.skipTo = n => { for (const E of enemies) scene.remove(E.root); enemies.length = 0; si = n - 1; cam.pos.set(...(STAGES[n].peek || STAGES[n].pts[0])); next(); };
@@ -534,7 +535,7 @@ export function buildMission(ctx){
   M.stop = () => { M.active = false; hud.style.display = 'none'; audio.music(0); audio.rotorLevel(0); audio.slow(false); };
   M.onShot = () => { player.shots++; if (M.ended) { M.start(); return false; } if (player.dead) { cont(); return false; } return true; };
   M.onHitCount = () => { player.hits++; };
-  M.canFire = () => cam.coverK < .15;
+  M.canFire = () => M.duo ? !(M.coverOf && M.coverOf[api.curPlayer()]) && cam.coverK < .15 : cam.coverK < .15;
   M.groundAt = (x, z) => 0;
   M.update = (dt, t) => {
     // sombra sigue al jugador
@@ -574,8 +575,8 @@ export function buildMission(ctx){
     // cobertura (bajar el celu o mantener CUBRIRSE)
     const wantCover = coverAllowed && M.coverIn;
     cam.coverK = damp(cam.coverK, wantCover ? 1 : 0, wantCover ? 10 : 12, dt/Math.max(.05, M.timeScale));
-    const cv = q('.cov'); cv.style.opacity = cam.coverK > .6 ? 1 : 0; cv.textContent = api.reloading() ? 'A CUBIERTO · RECARGANDO' : 'A CUBIERTO';
-    if (cam.coverK > .6 || (!coverAllowed && M.coverIn)) api.coverReload();
+    const cv = q('.cov'); cv.style.opacity = cam.coverK > .6 && !M.duo ? 1 : 0; cv.textContent = api.reloading() ? 'A CUBIERTO · RECARGANDO' : 'A CUBIERTO';
+    if (!M.duo && (cam.coverK > .6 || (!coverAllowed && M.coverIn))) api.coverReload();
     // mirar hacia el objetivo
     const dl = lookP.clone().sub(cam.pos); const yaw = Math.atan2(dl.x, -dl.z), pitch = Math.atan2(dl.y, Math.hypot(dl.x, dl.z));
     let dy = yaw - cam.yaw; while (dy > Math.PI) dy -= 2*Math.PI; while (dy < -Math.PI) dy += 2*Math.PI;
@@ -589,7 +590,7 @@ export function buildMission(ctx){
         if (P.fuse <= 0) { P.done = true; scene.remove(P.m); unhit(P.m); explode(P.m.position.clone(), 3.5, true); if (P.m.position.distanceTo(cam.pos.clone().setY(0)) < 10) player.hurt('¡GRANADA!'); } }
       else { P.m.position.addScaledVector(P.v, dt); P.smokeT -= dt; if (P.smokeT <= 0) { P.smokeT = .03; fx.smoke(P.m.position.clone(), .4, 1.2, V(0, .2, 0), 0xcfcfcf, .5); }
         if (P.m.position.distanceTo(cam.pos) < 1.3) { P.done = true; scene.remove(P.m); P.m.traverse(x => unhit(x));
-          if (camHidden()) { explode(cam.pos.clone().add(V(0, -.2, -1.6)), 1, false, true); } else { explode(cam.pos.clone().add(V(0, -.3, -2.2)), 1, false, true); player.hurt('¡COHETE!'); } } } }
+          if (camHidden(P.who)) { explode(cam.pos.clone().add(V(0, -.2, -1.6)), 1, false, true); } else { explode(cam.pos.clone().add(V(0, -.3, -2.2)), 1, false, true); player.hurt('¡COHETE!', P.who); } } } }
     for (let i=projectiles.length-1;i>=0;i--) if (projectiles[i].done) projectiles.splice(i, 1);
     updHeli(heli, dt);
   };

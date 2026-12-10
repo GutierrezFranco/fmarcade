@@ -157,8 +157,9 @@ export async function start(){
   function showSpot(T, p){ const tp = p.clone(), back = T.kind === 'paper' ? 2.2 : 2.5 + (T.r || .3)*5; spotCam.position.set(tp.x + .5, tp.y + .25, tp.z + back); spotCam.lookAt(tp); spot = {until: performance.now() + 3000}; }
 
   /* ---------- estado de las armas (cargador + recámara) ---------- */
-  const S = {}; for (const k in WEAP) S[k] = {mag: WEAP[k].cap, ch: 1, spent: false, lock: false, rl: 0, rlEnd: null, mode: WEAP[k].auto ? 'auto' : 'semi'};
-  const RES = {pistola: Infinity, escopeta: Infinity, rifle: Infinity, sniper: Infinity};
+  const newS = () => { const o = {}; for (const k in WEAP) o[k] = {mag: WEAP[k].cap, ch: 1, spent: false, lock: false, rl: 0, rlEnd: null, mode: WEAP[k].auto ? 'auto' : 'semi'}; return o; };
+  let S = {}; for (const k in WEAP) S[k] = {mag: WEAP[k].cap, ch: 1, spent: false, lock: false, rl: 0, rlEnd: null, mode: WEAP[k].auto ? 'auto' : 'semi'};
+  let RES = {pistola: Infinity, escopeta: Infinity, rifle: Infinity, sniper: Infinity};
   let cur = 'pistola', adsHeld = false, adsK = 0, trigger = false, lastShot = 0, stats = {shots: 0, hits: 0, score: 0}, A = null, conn = null, started = false;
   const audio = new Proxy({}, {get: (o, k) => (...a) => { if (A && A[k]) A[k](...a); }});
   function audioOn(){ try { if (!A) A = makeAudio(); if (A.ac.state === 'suspended') A.ac.resume(); } catch(e) {} }
@@ -167,7 +168,7 @@ export async function start(){
   const needRack = () => { const s = S[cur], a = WEAP[cur].action; return (a === 'pump' || a === 'bolt') ? (s.spent || (s.ch === 0 && s.mag > 0)) : (s.lock && s.mag > 0); };
 
   /* ---------- puntería: calibración de 5 puntos (pistola de luz) ---------- */
-  const ndc = {x: 0, y: 0}, ndcT = {x: 0, y: 0}, aimDir = new THREE.Vector3(0, 0, -1), aimE = new THREE.Euler(0, 0, 0, 'YXZ');
+  let ndc = {x: 0, y: 0}, ndcT = {x: 0, y: 0}, aimDir = new THREE.Vector3(0, 0, -1), aimE = new THREE.Euler(0, 0, 0, 'YXZ');
   let lastO = null, ref = null, CM = null, lastRaw = [0, 0], calStep = -1, calPts = [], aimY = 0, aimP = 0, camY = 0, camP = 0, downT = 0, breath = 1;
   const CALP = [[0, 0], [-.78, .72], [.78, .72], [.78, -.72], [-.78, -.72]];
   function hp(o){ const Al = o.a*RAD, B = o.b*RAD, v = [-Math.cos(B)*Math.sin(Al), Math.cos(Al)*Math.cos(B), Math.sin(B)]; return [Math.atan2(v[0], v[1]), Math.asin(clamp(v[2], -1, 1))]; }
@@ -181,7 +182,7 @@ export async function start(){
     const mul = B => [0,1,2].map(i => I[i][0]*B[0] + I[i][1]*B[1] + I[i][2]*B[2]); return mul(bu).concat(mul(bv)); }
   function showCal(){ const t = $('calt'), m = $('calm'); if (calStep < 0) { t.classList.add('hidden'); m.classList.add('hidden'); return; }
     const [x, y] = CALP[calStep]; t.style.left = ((x + 1)/2*innerWidth) + 'px'; t.style.top = ((1 - y)/2*innerHeight) + 'px'; t.classList.remove('hidden'); m.classList.remove('hidden');
-    m.innerHTML = 'CALIBRACIÓN ' + (calStep + 1) + '/5<br><span>Apuntá con el celu al círculo como si fuera un arma y tocá MARCAR</span>'; }
+    m.innerHTML = (duo() ? '<b style="color:' + active.color + '">JUGADOR ' + (active.i + 1) + '</b> · ' : '') + 'CALIBRACIÓN ' + (calStep + 1) + '/5<br><span>Apuntá con el celu al círculo como si fuera un arma y tocá MARCAR</span>'; t.style.borderColor = duo() ? active.color : ''; }
   function startCal(){ calStep = 0; calPts = []; $('help').classList.add('hidden'); adsHeld = false; showCal(); sendSt(); }
   function calShot(){ if (!lastO) return; if (calStep === 0) { ref = hp(lastO); lastRaw = [0, 0]; }
     calPts.push([lastRaw[0], lastRaw[1], CALP[calStep][0], CALP[calStep][1]]); audio.dry(); calStep++;
@@ -200,7 +201,7 @@ export async function start(){
     for (let i=0;i<Wp.pellets;i++){
       const sd = Wp.pellets > 1 ? Wp.spread : Wp.moa*.000291/2.3, r1 = Math.sqrt(-2*Math.log(Math.random() || 1e-9))*sd, th = Math.random()*6.283;
       const d = aimDir.clone().addScaledVector(up, theta[w] + Math.sin(th)*r1).addScaledVector(right, Math.cos(th)*r1).normalize();
-      bullets.push({p: origin.clone(), v: d.multiplyScalar(Wp.mv*rnd(.99, 1.01)), w, t: 0, first: i === 0, dist: 0}); } }
+      bullets.push({p: origin.clone(), v: d.multiplyScalar(Wp.mv*rnd(.99, 1.01)), w, t: 0, first: i === 0, dist: 0, owner: active}); } }
   function stepBullets(dt){
     for (const b of bullets) {
       if (b.dead) continue; const Wp = WEAP[b.w]; let left = dt;
@@ -210,7 +211,7 @@ export async function start(){
         seg.copy(b.v).multiplyScalar(h); const L2 = seg.length();
         ray.set(b.p, seg.clone().normalize()); ray.far = L2;
         const hits = ray.intersectObjects(W.hittables, false), hh = hits.find(x => x.object.visible && !(x.object.userData.t && x.object.userData.t.dead));
-        if (hh) { b.dead = true; impact(hh, b); break; }
+        if (hh) { b.dead = true; use(b.owner || PL[0]); impact(hh, b); break; }
         b.p.add(seg); b.t += h; b.dist += L2;
         if (b.t > 2.5 || b.p.y < -2) b.dead = true;
       } }
@@ -262,7 +263,21 @@ export async function start(){
   }
 
   /* ---------- acciones del arma ---------- */
-  const rec = {p: 0, vp: 0, y: 0, vy: 0, z: 0, vz: 0, r: 0, vr: 0, slide: 0, rack: 0};
+  let rec = {p: 0, vp: 0, y: 0, vy: 0, z: 0, vz: 0, r: 0, vr: 0, slide: 0, rack: 0};
+  /* ---------- jugadores (1 o 2 celus) ---------- */
+  const PCOL = ['#3fb8ff', '#ff9f1a'];
+  function swapOut(p){ Object.assign(p, {cur, adsHeld, adsK, trigger, lastShot, stats, conn, S, RES, rec, ndc, ndcT, aimDir, aimE, lastO, ref, CM, lastRaw, calStep, calPts, aimY, aimP, downT, breath}); }
+  function swapIn(p){ ({cur, adsHeld, adsK, trigger, lastShot, stats, conn, S, RES, rec, ndc, ndcT, aimDir, aimE, lastO, ref, CM, lastRaw, calStep, calPts, aimY, aimP, downT, breath} = p); }
+  const PL = [{i: 0, color: PCOL[0]}]; swapOut(PL[0]); let active = PL[0];
+  function use(p){ if (p === active) return; swapOut(active); swapIn(p); active = p; }
+  function newPlayer(i){ const p = {i, color: PCOL[i], cur: 'pistola', adsHeld: false, adsK: 0, trigger: false, lastShot: 0, stats: {shots: 0, hits: 0, score: 0}, conn: null, S: newS(), RES: Object.assign({}, PL[0].RES === RES ? RES : PL[0].RES),
+      rec: {p: 0, vp: 0, y: 0, vy: 0, z: 0, vz: 0, r: 0, vr: 0, slide: 0, rack: 0}, ndc: {x: 0, y: 0}, ndcT: {x: 0, y: 0}, aimDir: new THREE.Vector3(0, 0, -1), aimE: new THREE.Euler(0, 0, 0, 'YXZ'), lastO: null, ref: null, CM: null, lastRaw: [0, 0], calStep: -1, calPts: [], aimY: 0, aimP: 0, downT: 0, breath: 1};
+    for (const k in p.RES) p.RES[k] = MODE === 'mision' ? (k === 'pistola' ? Infinity : 0) : Infinity; return p; }
+  const connOf = p => p === active ? conn : p.conn;
+  const isOn = p => { const c = connOf(p); return !!(c && c.open); };
+  const duo = () => PL.length > 1 && isOn(PL[1]);
+  const rets = PCOL.map((c, i) => { const d = document.createElement('div'); d.className = 'ret hidden'; d.innerHTML = '<svg width="64" height="64" viewBox="-32 -32 64 64"><circle r="17" fill="none" stroke="' + c + '" stroke-width="3.5"/><circle r="2.6" fill="' + c + '"/><path d="M0-30V-21M0 30V21M-30 0H-21M30 0H21" stroke="' + c + '" stroke-width="3.5"/></svg><b style="color:' + c + '">J' + (i + 1) + '</b><i></i>'; document.body.appendChild(d); return d; });
+  { const st = document.createElement('style'); st.textContent = '.ret{position:fixed;left:0;top:0;width:64px;height:64px;margin:-32px 0 0 -32px;z-index:5;pointer-events:none;filter:drop-shadow(0 0 3px #000)}.ret b{position:absolute;left:44px;top:-6px;font:900 15px system-ui}.ret i{position:absolute;left:-20px;right:-20px;top:66px;text-align:center;font:800 14px system-ui;color:#fff;font-style:normal;white-space:nowrap}.ret.dim svg{opacity:.3}'; document.head.appendChild(st); }
   function fire(){
     const s = S[cur], Wp = WEAP[cur], g = GUN[cur];
     if (W.onShot && W.onShot() === false) { trigger = false; return; }
@@ -277,7 +292,7 @@ export async function start(){
     const k = Wp.kick, ads = adsK > .5 ? .8 : 1;
     rec.vp += k.p*rnd(.85, 1.15)*16*ads; rec.vy += k.y*rnd(-1, 1)*16; rec.vz += k.z*30; rec.vr += k.r*rnd(-1, 1)*30;
     // fogonazo + luz + humo
-    const mp = new THREE.Vector3(); g.muz.getWorldPosition(mp); const fwd = aimDir.clone();
+    const mp = new THREE.Vector3(); if (duo()) mp.copy(camera.position).addScaledVector(aimDir, 1.4).add(tmpU.set(active.i ? .35 : -.35, -.45, 0).applyQuaternion(camera.quaternion)); else g.muz.getWorldPosition(mp); const fwd = aimDir.clone();
     const sc = Wp.flash*(adsK > .5 ? .7 : 1);
     fl1.position.copy(mp).addScaledVector(fwd, sc*.25); fl2.position.copy(mp).addScaledVector(fwd, sc*.35); fl1.scale.setScalar(sc*rnd(.8, 1.2)); fl2.scale.setScalar(sc*1.4*rnd(.8, 1.2)); fl2.material.rotation = rnd(0, 6.28);
     fl1.visible = fl2.visible = !(cur === 'sniper' && adsK > .85); flashT = .045; muzzleLight.position.copy(mp).addScaledVector(fwd, .2); muzzleLight.intensity = 60;
@@ -286,14 +301,15 @@ export async function start(){
     sendSt(); updHud();
   }
   let flashT = 0;
-  function ejectSoon(w){ setTimeout(() => eject(w, GUN[w]), 25); }
+  const tmpU = new THREE.Vector3();
+  function ejectSoon(w){ if (duo()) return; setTimeout(() => eject(w, GUN[w]), 25); }
   function rack(){
     const s = S[cur], Wp = WEAP[cur];
     if (s.rl > 0) return;
     if (Wp.action === 'pump' || Wp.action === 'bolt') {
       if (!s.spent && s.ch === 1) return;
       audio.rack(cur); rec.rack = 1;
-      if (s.spent) { s.spent = false; setTimeout(() => eject(cur, GUN[cur]), Wp.action === 'bolt' ? 160 : 110); }
+      if (s.spent) { s.spent = false; if (!duo()) { const ww = cur; setTimeout(() => eject(ww, GUN[ww]), Wp.action === 'bolt' ? 160 : 110); } }
       if (s.mag > 0) { s.mag--; s.ch = 1; }
     } else if (s.lock && s.mag > 0) { s.lock = false; s.mag--; s.ch = 1; audio.rack(cur); rec.slide = 1; }
     sendSt(); updHud();
@@ -310,18 +326,19 @@ export async function start(){
   /* ---------- HUD ---------- */
   let toastT = 0, shotT = 0;
   function toast(s){ const t = $('toast'); t.textContent = s; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => { t.style.opacity = 0; }, 1600); }
-  function shotInfo(s, c){ const e = $('shot'); e.textContent = s; e.style.color = c || '#fff'; e.style.opacity = 1; clearTimeout(shotT); shotT = setTimeout(() => { e.style.opacity = 0; }, 3200); }
+  function shotInfo(s, c){ const e = $('shot'); e.textContent = (duo() ? 'J' + (active.i + 1) + ' · ' : '') + s; e.style.color = c || '#fff'; e.style.opacity = 1; clearTimeout(shotT); shotT = setTimeout(() => { e.style.opacity = 0; }, 3200); }
   function updHud(){
     const s = S[cur], Wp = WEAP[cur];
     $('ammoN').textContent = s.rl > 0 ? '· · ·' : s.mag + (s.ch && !s.spent ? ' + 1' : ' + 0');
     $('ammoW').textContent = Wp.name + (Wp.auto ? ' · ' + (s.mode === 'auto' ? 'AUTOMÁTICO' : 'SEMI') : '');
     const pct = stats.shots ? Math.round(stats.hits/stats.shots*100) : 0;
-    $('stats').innerHTML = 'PUNTOS ' + stats.score + '<br>TIROS ' + stats.shots + ' · IMPACTOS ' + stats.hits + ' · ' + pct + '%';
+    $('stats').innerHTML = duo() ? PL.map(p => { const t = p.stats, q = t.shots ? Math.round(t.hits/t.shots*100) : 0; return '<span style="color:' + p.color + '">J' + (p.i + 1) + '</span> ' + t.score + ' pts · ' + q + '%'; }).join('<br>') : 'PUNTOS ' + stats.score + '<br>TIROS ' + stats.shots + ' · IMPACTOS ' + stats.hits + ' · ' + pct + '%';
+    $('ammo').style.display = duo() ? 'none' : '';
     const n = $('need'); let msg = '';
     if (s.rl > 0) msg = 'Recargando…';
     else if (needRack()) msg = Wp.action === 'bolt' ? '⇦ Cerrojo: tirón seco del celu hacia vos' : Wp.action === 'pump' ? '⇦ Bombeá: tirón seco del celu hacia vos' : '⇦ Soltá la corredera: tirón del celu';
     else if (s.mag + s.ch === 0 || s.lock) msg = MODE === 'mision' ? '¡RECARGÁ! Bajá el celu o mantené CUBRIRSE' : (Wp.action === 'semi' ? 'Corredera trabada atrás · ' : 'Sin munición · ') + 'apuntá al piso para recargar';
-    n.textContent = msg; n.classList.toggle('hidden', !msg);
+    n.textContent = msg; n.classList.toggle('hidden', !msg || duo());
   }
 
   /* ---------- platos de tiro (trap, salen alejándose) ---------- */
@@ -344,17 +361,22 @@ export async function start(){
   }
   const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let peer = null;
   function host(){ const code = Array.from({length: 4}, () => ABC[Math.random()*ABC.length|0]).join(''); peer = new Peer(ROOM(code));
-    peer.on('open', () => { $('code').textContent = code; $('qr').innerHTML = ''; new QRCode($('qr'), {text: location.origin + location.pathname + '?c=' + code, width: 180, height: 180}); $('st').textContent = 'Escaneá el QR con la cámara del celu'; });
+    peer.on('open', () => { $('code').textContent = code; $('qr').innerHTML = ''; new QRCode($('qr'), {text: location.origin + location.pathname + '?c=' + code, width: 180, height: 180}); { let j = $('join2'); if (!j) { j = document.createElement('div'); j.id = 'join2'; j.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:6;background:rgba(10,12,16,.78);border:2px solid #ff9f1a;border-radius:12px;padding:8px;text-align:center;font:800 12px system-ui;color:#ffd9a0;display:none'; j.innerHTML = '<div id="qr2" style="background:#fff;padding:5px;border-radius:6px"></div><div style="margin-top:5px">JUGADOR 2<br>escaneá para sumarte</div>'; document.body.appendChild(j); } $('qr2').innerHTML = ''; new QRCode($('qr2'), {text: location.origin + location.pathname + '?c=' + code, width: 96, height: 96}); } $('st').textContent = 'Escaneá el QR con la cámara del celu'; });
     peer.on('error', e => { if (e.type === 'unavailable-id') { peer.destroy(); host(); } else $('st').textContent = 'Error de conexión (' + e.type + '). Recargá.'; });
-    peer.on('connection', c => c.on('open', () => { conn = c; ref = null; c.on('data', onData); c.on('close', () => { if (conn === c) { conn = null; toast('Se desconectó el celu'); } });
-      begin(); $('help').classList.remove('hidden'); setTimeout(() => { $('help').classList.add('hidden'); if (!CM && calStep < 0) startCal(); }, 9000); sendSt(); })); }
+    peer.on('connection', c => c.on('open', () => {
+      let p = PL.find(q => !isOn(q)); if (!p && PL.length < 2) { p = newPlayer(PL.length); PL.push(p); }
+      if (!p) { c.send({t: 'full'}); setTimeout(() => c.close(), 500); return; }
+      use(p); conn = c; ref = null; c.send({t: 'you', i: p.i, c: p.color});
+      c.on('data', d => { use(p); onData(d); }); c.on('close', () => { use(p); if (conn === c) { conn = null; trigger = false; toast('Se desconectó el JUGADOR ' + (p.i + 1)); updHud(); } });
+      if (p.i > 0) { toast('¡Entró el JUGADOR 2!'); swapOut(active); updHud(); setTimeout(() => { use(p); if (!CM && calStep < 0) startCal(); }, 6000); sendSt(); return; }
+      begin(); $('help').classList.remove('hidden'); setTimeout(() => { $('help').classList.add('hidden'); use(p); if (!CM && calStep < 0) startCal(); }, 9000); sendSt(); })); }
   if (typeof Peer !== 'undefined') host(); else $('st').textContent = 'No cargó la conexión. Recargá.';
   function begin(){ if (started) return; started = true; audioOn(); $('lobby').classList.add('hidden'); for (const id of ['stats', 'ammo', 'wind']) $(id).classList.remove('hidden'); setWeapon('pistola'); }
-  addEventListener('mousemove', e => { if (conn) return; ndcT.x = e.clientX/innerWidth*2 - 1; ndcT.y = -(e.clientY/innerHeight*2 - 1); });
-  addEventListener('mousedown', e => { if (conn) return; begin(); if (e.button === 2) adsHeld = true; else { trigger = true; fire(); } });
-  addEventListener('mouseup', e => { if (conn) return; if (e.button === 2) adsHeld = false; else trigger = false; });
+  addEventListener('mousemove', e => { use(PL[0]); if (conn) return; ndcT.x = e.clientX/innerWidth*2 - 1; ndcT.y = -(e.clientY/innerHeight*2 - 1); });
+  addEventListener('mousedown', e => { use(PL[0]); if (conn) return; begin(); if (e.button === 2) adsHeld = true; else { trigger = true; fire(); } });
+  addEventListener('mouseup', e => { use(PL[0]); if (conn) return; if (e.button === 2) adsHeld = false; else trigger = false; });
   addEventListener('contextmenu', e => e.preventDefault());
-  addEventListener('keydown', e => { if (e.key === 'm' || e.key === 'M') { begin(); switchMode(MODE === 'mision' ? 'poligono' : 'mision'); return; } if (conn && !/^[1-4]$/.test(e.key)) return; if (e.key === 'r' || e.key === 'R') reload(); if (e.code === 'Space') rack(); if (e.key === 'b' || e.key === 'B') onData({t: 'mode'}); const w = {1: 'pistola', 2: 'escopeta', 3: 'rifle', 4: 'sniper'}[e.key]; if (w) { begin(); setWeapon(w); } });
+  addEventListener('keydown', e => { use(PL[0]); if (e.key === 'm' || e.key === 'M') { begin(); switchMode(MODE === 'mision' ? 'poligono' : 'mision'); return; } if (conn && !/^[1-4]$/.test(e.key)) return; if (e.key === 'r' || e.key === 'R') reload(); if (e.code === 'Space') rack(); if (e.key === 'b' || e.key === 'B') onData({t: 'mode'}); const w = {1: 'pistola', 2: 'escopeta', 3: 'rifle', 4: 'sniper'}[e.key]; if (w) { begin(); setWeapon(w); } });
   { let s = ''; for (let i=-5;i<=5;i++) if (i) { s += '<circle cx="' + i*24 + '" cy="0" r="2.4" fill="#000"/>'; if (i > 0) s += '<circle cx="0" cy="' + i*24 + '" r="2.4" fill="#000"/>'; else s += '<circle cx="0" cy="' + i*24 + '" r="2.4" fill="#000"/>'; }
     $('mils').innerHTML = s + '<line x1="-170" y1="0" x2="-6" y2="0" stroke="#000" stroke-width="1.3"/><line x1="6" y1="0" x2="170" y2="0" stroke="#000" stroke-width="1.3"/><line x1="0" y1="-170" x2="0" y2="-6" stroke="#000" stroke-width="1.3"/><line x1="0" y1="6" x2="0" y2="170" stroke="#000" stroke-width="1.3"/><circle cx="0" cy="0" r="1.6" fill="#c00"/>'; }
 
@@ -366,7 +388,9 @@ export async function start(){
       setWeapon(w); },
     reloading: () => S[cur].rl > 0,
     coverReload(){ const s = S[cur]; if (s.rl <= 0 && s.mag < WEAP[cur].cap && RES[cur] > 0) reload(); },
-    hurtPhone(){ if (conn && conn.open) conn.send({t: 'hurt'}); }};
+    curPlayer: () => active.i, duo,
+    giveAll(w, n){ const a = active; for (const p of PL) if (p.i === 0 || isOn(p)) { use(p); api.giveWeapon(w, n); } use(a); },
+    hurtPhone(t){ for (const p of PL) if (isOn(p) && (t == null || t === p.i)) connOf(p).send({t: 'hurt'}); }};
   function switchMode(m){
     if (m === MODE) { if (m === 'mision' && MIS) MIS.start(); return; }
     bullets.length = 0; for (const sh of shells) sh.m.removeFromParent(); shells.length = 0; for (const d of decals) d.removeFromParent(); decals.length = 0; for (const p of parts) p.o.removeFromParent(); parts.length = 0;
@@ -379,7 +403,7 @@ export async function start(){
       for (const k in RES) RES[k] = Infinity; for (const id of ['stats', 'wind']) $(id).classList.remove('hidden');
       scene.add(camera, fl1, fl2, muzzleLight, sparks); setWeapon('pistola');
     }
-    sendSt(); updHud();
+    { const a = active; for (const p of PL) { use(p); if (MODE === 'mision') { RES.pistola = Infinity; } else for (const k in RES) RES[k] = Infinity; if (p !== a) { cur = 'pistola'; S = newS(); } sendSt(); } use(a); } updHud();
   }
 
   /* ---------- bucle principal ---------- */
@@ -394,13 +418,19 @@ export async function start(){
         if (tuned === 1) PR = .85; else if (tuned === 2) { renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); }
         else if (tuned === 3) { if (W.grassMesh) W.grassMesh.visible = false; PR = .7; } else if (tuned === 4) PR = .6; else PR = .5;
         renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight); } }
+    use(PL[0]); let scopedP1 = false;
     const Wp = WEAP[cur], s = S[cur], g = GUN[cur], MISM = MODE === 'mision', ts = W.timeScale || 1, dtw = dt*ts;
     // viento con ráfagas
     windT -= dt; if (windT <= 0) { windT = rnd(6, 14); wind = clamp(wind + rnd(-1.5, 1.5), -4.5, 4.5); }
     windNow += (wind + Math.sin(time*.7)*.6 - windNow)*dt*.5; if (MISM) windNow = 0;
     $('wind').textContent = 'Viento ' + Math.abs(windNow).toFixed(1) + ' m/s ' + (windNow > 0 ? '→' : '←');
-    if (MISM) W.coverIn = adsHeld || (!!conn && calStep < 0 && lastRaw[1] < -.55);
+    swapOut(active); const DUO = duo();
+    for (const p of PL) p.coverIn = p.adsHeld || (isOn(p) && p.calStep < 0 && p.lastRaw[1] < -.55);
+    if (MISM) { W.duo = DUO; W.coverOf = PL.map(p => !!p.coverIn); W.coverIn = DUO ? PL.every(p => !isOn(p) || p.coverIn) : PL[0].coverIn; }
     W.update(MISM ? dtw : dt, time, windNow);
+    for (const P of PL) { if (P.i > 0 && !isOn(P)) { rets[P.i].classList.add('hidden'); continue; }
+    use(P); const s = S[cur], Wp = WEAP[cur], g = GUN[cur], ME = P.i === 0;
+    if (MISM && DUO && P.coverIn) api.coverReload();
     if (MISM && cur !== 'pistola' && RES[cur] <= 0 && s.mag === 0 && (s.ch === 0 || s.spent) && s.rl <= 0) { setWeapon('pistola'); toast('Sin balas: volvés a la pistola'); }
     // recarga
     if (s.rl > 0) {
@@ -414,7 +444,7 @@ export async function start(){
     // puntería y resorte del retroceso
     const sm = 1 - Math.exp(-dt*30); ndc.x += (ndcT.x - ndc.x)*sm; ndc.y += (ndcT.y - ndc.y)*sm;
     adsK += (((cur === 'sniper' ? adsHeld : true) && calStep < 0 ? 1 : 0) - adsK)*(1 - Math.exp(-dt*11));
-    const scoped = !!g.scope && adsK > .85;
+    const scoped = !!g.scope && adsK > .85 && !DUO; if (ME) scopedP1 = scoped;
     if (scoped) breath = Math.max(0, breath - dt/7); else breath = Math.min(1, breath + dt/3);
     for (const [x, v, K, C] of [['p', 'vp', 140, 16], ['y', 'vy', 150, 18], ['z', 'vz', 260, 24], ['r', 'vr', 160, 18]]) { rec[v] += (-K*rec[x] - C*rec[v])*dt; rec[x] += rec[v]*dt; }
     rec.slide *= Math.exp(-dt*28); rec.rack *= Math.exp(-dt*6);
@@ -422,13 +452,16 @@ export async function start(){
     const swY = Math.sin(time*.9)*sway + Math.sin(time*2.3)*sway*.35, swP = Math.sin(time*1.3 + 1)*sway*.8 + Math.sin(time*.45)*sway*.6;
     const tanV = Math.tan(30*RAD), tanH = tanV*camera.aspect;
     aimY = Math.atan(ndc.x*tanH) + swY + rec.y*.5; aimP = Math.atan(ndc.y*tanV) + swP + rec.p;
-    const follow = scoped ? 1 : .06*(1 - adsK);
-    camY += (aimY*follow - camY)*(scoped ? 1 : 1 - Math.exp(-dt*6)); camP += ((aimP - (scoped ? 0 : rec.p*.6))*follow - camP)*(scoped ? 1 : 1 - Math.exp(-dt*6));
+    const follow = DUO ? 0 : scoped ? 1 : .06*(1 - adsK);
+    if (ME) { camY += (aimY*follow - camY)*(scoped ? 1 : 1 - Math.exp(-dt*6)); camP += ((aimP - (scoped ? 0 : rec.p*.6))*follow - camP)*(scoped ? 1 : 1 - Math.exp(-dt*6));
     if (MISM) { const c = W.cam, k = c.shake; baseY = c.yaw; baseP = c.pitch; camera.position.copy(c.pos); if (k > 0) camera.position.add(tmp.set(rnd(-1, 1)*k*.04, rnd(-1, 1)*k*.04, 0)); }
     const shk = MISM ? W.cam.shake : 0;
     camera.rotation.set(baseP + camP + rec.p*.15 + rnd(-1, 1)*shk*.012, -(baseY + camY) + rnd(-1, 1)*shk*.012, rec.r*.06 + rnd(-1, 1)*shk*.02);
     const fov = scoped ? 60/Wp.ads : 60; if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    }
     aimE.set(baseP + aimP, -(baseY + aimY), 0, 'YXZ'); aimDir.set(0, 0, -1).applyEuler(aimE);
+    { const R2 = rets[P.i]; R2.classList.toggle('hidden', !DUO || !started || calStep >= 0); if (DUO) { tmp.copy(aimDir).multiplyScalar(80).add(camera.position).project(camera); R2.style.transform = 'translate(' + ((tmp.x + 1)/2*innerWidth) + 'px,' + ((1 - tmp.y)/2*innerHeight) + 'px) scale(' + (1 + rec.p*3) + ')'; const cov = MISM && P.coverIn; R2.classList.toggle('dim', cov || s.rl > 0); R2.querySelector('i').textContent = s.rl > 0 ? 'RECARGANDO' : cov ? 'A CUBIERTO' : (s.mag + s.ch === 0 || s.lock) ? '¡RECARGÁ!' : s.mag + '+' + (s.ch && !s.spent ? 1 : 0); } }
+    if (ME) {
     // el arma se mueve con tu mano: en la mira, la línea de mira pasa exacto por donde apuntás
     qAim.setFromEuler(aimE); qRel.copy(camera.quaternion).invert().multiply(qAim);
     const cvK = MISM ? W.cam.coverK : 0;
@@ -437,21 +470,25 @@ export async function start(){
     g.rlK = (g.rlK || 0) + ((s.rl > 0 ? 1 : 0) - (g.rlK || 0))*(1 - Math.exp(-dt*9));
     g.g.position.copy(vA).lerp(vB, adsK); g.g.position.z += rec.z*.06; g.g.position.y -= g.rlK*(.09 + adsK*.06) + cvK*.22;
     g.g.quaternion.copy(qRel).multiply(qRec);
-    for (const k in GUN) GUN[k].g.visible = k === cur && !scoped; if (g.stock) for (const m of g.stock) m.visible = adsK < .6;
+    for (const k in GUN) GUN[k].g.visible = k === cur && !scoped && !DUO; if (g.stock) for (const m of g.stock) m.visible = adsK < .6;
     if (g.slide) g.slide.position.z = (s.lock ? 1 : rec.slide)*g.travel;
     if (g.pump) g.pump.position.z = Math.sin(Math.min(1, rec.rack)*Math.PI)*g.travel;
     if (g.bolt) { const k = Math.sin(Math.min(1, rec.rack)*Math.PI); g.bolt.position.z = k*g.travel + (cur === 'rifle' ? rec.slide*.03 : 0); if (cur === 'sniper') g.bolt.rotation.z = (s.spent ? .9 : k > .05 ? .9 : 0)*-1*0; }
     // HUD de mira
-    const hipDot = adsK < .5 && started && calStep < 0;
+    const hipDot = adsK < .5 && started && calStep < 0 && !DUO;
     $('dot').classList.toggle('hidden', !hipDot);
     if (hipDot) { tmp.copy(aimDir).multiplyScalar(80).add(camera.position).project(camera); const d = $('dot').style; d.left = ((tmp.x + 1)/2*innerWidth) + 'px'; d.top = ((1 - tmp.y)/2*innerHeight) + 'px'; }
-    const rd = $('red'), showRed = !!g.redDot && adsK > .75;
+    const rd = $('red'), showRed = !!g.redDot && adsK > .75 && !DUO;
     rd.classList.toggle('hidden', !showRed);
     if (showRed) { tmp.copy(aimDir).multiplyScalar(80).add(camera.position).project(camera); rd.style.left = ((tmp.x + 1)/2*innerWidth) + 'px'; rd.style.top = ((1 - tmp.y)/2*innerHeight) + 'px'; }
     $('scope').classList.toggle('hidden', !scoped); $('mils').classList.toggle('hidden', !scoped);
     if (scoped) { const sc = $('scope').style; sc.setProperty('--sx', (50 + rec.y*60) + '%'); sc.setProperty('--sy', (50 - rec.p*80) + '%'); }
     $('vig').style.opacity = scoped ? 0 : .55 + adsK*.35;
+    }
+    }
+    use(PL[0]);
     // fogonazo
+    { const j = $('join2'); if (j) j.style.display = started && !duo() && calStep < 0 ? 'block' : 'none'; }
     if (flashT > 0) { flashT -= dtw; if (flashT <= 0) fl1.visible = fl2.visible = false; }
     muzzleLight.intensity *= Math.exp(-dtw*45);
     // proyectiles
@@ -484,15 +521,15 @@ export async function start(){
     renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
     renderer.render(scene, camera);
     const sf = $('spotf');
-    if (spot && now < spot.until && !scoped && tuned < 2 && !MISM) {
+    if (spot && now < spot.until && !scopedP1 && tuned < 2 && !MISM && !duo()) {
       const w = Math.round(innerWidth*.27), h = Math.round(w*.75); sf.style.width = (w + 6) + 'px'; sf.style.height = (h + 6) + 'px'; sf.classList.remove('hidden');
-      g.g.visible = false; renderer.setScissorTest(true); renderer.setScissor(21, 21, w, h); renderer.setViewport(21, 21, w, h); spotCam.aspect = w/h; spotCam.updateProjectionMatrix();
-      renderer.render(scene, spotCam); renderer.setScissorTest(false); g.g.visible = true;
+      GUN[cur].g.visible = false; renderer.setScissorTest(true); renderer.setScissor(21, 21, w, h); renderer.setViewport(21, 21, w, h); spotCam.aspect = w/h; spotCam.updateProjectionMatrix();
+      renderer.render(scene, spotCam); renderer.setScissorTest(false); GUN[cur].g.visible = true;
     } else sf.classList.add('hidden');
     requestAnimationFrame(loop);
   }
   prog('Escaneá el QR con la cámara del celu'); if (peer && peer.open) $('st').textContent = 'Escaneá el QR con la cámara del celu';
   requestAnimationFrame(loop);
-  window.__tiro = {switchMode, get MIS(){ return MIS; }, get MODE(){ return MODE; }, RES, get fps(){ return fpsShow; }, ndc, renderer, scene, onData, setWeapon, fire, rack, reload, get stats(){ return stats; }, camera, S, ndcT, startCal, get calStep(){ return calStep; }, get CM(){ return CM; }, get cur(){ return cur; }, begin, setAds: v => { adsHeld = v; }, setTrig: v => { trigger = v; if (v) fire(); }, W, theta, get Q(){ return Q; }, get tuned(){ return tuned; }};
+  window.__tiro = {PL, switchMode, get MIS(){ return MIS; }, get MODE(){ return MODE; }, RES, get fps(){ return fpsShow; }, ndc, renderer, scene, onData, setWeapon, fire, rack, reload, get stats(){ return stats; }, camera, S, ndcT, startCal, get calStep(){ return calStep; }, get CM(){ return CM; }, get cur(){ return cur; }, begin, setAds: v => { adsHeld = v; }, setTrig: v => { trigger = v; if (v) fire(); }, W, theta, get Q(){ return Q; }, get tuned(){ return tuned; }};
 }
 start();
