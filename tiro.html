@@ -110,7 +110,7 @@ h1{font-size:40px;letter-spacing:.06em;line-height:1;margin-bottom:6px}
   <h2>Cómo se usa</h2>
   1. Agarrá el celu como una pistola, <b>apuntando a la tele</b>, pantalla para arriba.<br>
   2. Calibración: van a aparecer 5 círculos (centro y esquinas). Apuntá a cada uno con el celu y tocá <b>MARCAR</b>. Después la bala va justo donde apuntás.<br>
-  3. Pulgar izquierdo: <b>APUNTAR</b> (mirás por la mira). Pulgar derecho: <b>DISPARAR</b>.<br>
+  3. Siempre estás apuntando por la mira del arma. Con el francotirador, mantené <b>MIRA 8x</b> para mirar por la mira telescópica.<br>
   4. <b>Recargar:</b> apuntá el celu al piso un segundo. Si vaciás el cargador, la corredera queda trabada atrás: recargás y se suelta sola.<br>
   5. <b>Escopeta y francotirador:</b> después de cada tiro, dale un <b>tirón seco</b> al celu hacia vos (o deslizá la barra amarilla) para bombear / mover el cerrojo.<br>
   6. La bala es real: cae con la distancia, el viento la corre (mirá las banderas) y tarda en llegar. A 200 m apuntá un poco más arriba.<br>7. Rifle: botón SEMI/AUTO en el celu. Escopeta: salen platos volando, ¡PULL!
@@ -186,7 +186,7 @@ function phone(code){
   function render(){
     const tg = $('trig'); tg.textContent = st.cal >= 0 ? 'MARCAR PUNTO ' + (st.cal + 1) + '/5' : 'DISPARAR';
     if (st.cal >= 0) say('CALIBRANDO: apuntá con el celu al círculo naranja de la tele (como si fuera un arma) y tocá MARCAR.'); else if (st.cal === -1 && $('pst').textContent.indexOf('CALIBRANDO') === 0) say('Listo. La bala va donde apuntás. Si se corre, tocá CALIBRAR.');
-    $('pwn').textContent = WEAP[st.w].name; $('pam').innerHTML = st.rl ? '…' : st.mag + ' <small>+ ' + (st.ch ? 1 : 0) + '</small>'; const pm = $('pmode'); pm.classList.toggle('hidden', !WEAP[st.w].auto); pm.textContent = st.mode === 'auto' ? 'AUTO' : 'SEMI';
+    $('pwn').textContent = WEAP[st.w].name; $('pam').innerHTML = st.rl ? '…' : st.mag + ' <small>+ ' + (st.ch ? 1 : 0) + '</small>'; $('ads').style.display = st.w === 'sniper' ? '' : 'none'; $('ads').innerHTML = 'MIRA 8x<br>(mantené)'; const pm = $('pmode'); pm.classList.toggle('hidden', !WEAP[st.w].auto); pm.textContent = st.mode === 'auto' ? 'AUTO' : 'SEMI';
     for (const b of $('wsel').querySelectorAll('button')) b.classList.toggle('on', b.dataset.w === st.w);
     const r = $('rack'); r.classList.toggle('go', st.rack); r.textContent = st.rack ? (st.w === 'sniper' ? '⇩ CERROJO: tirón o deslizá ⇩' : st.w === 'escopeta' ? '⇩ BOMBEÁ: tirón o deslizá ⇩' : '⇩ SOLTÁ LA CORREDERA ⇩') : st.lock ? 'Corredera trabada · apuntá al piso' : (WEAP[st.w].rack ? '⇩ deslizá para bombear / cerrojo ⇩' : 'Recargar: apuntá al piso');
   }
@@ -254,7 +254,7 @@ function phone(code){
 function tv(){
   window.FMT = {base: 'tiro/'};
   $('st').textContent = 'Cargando el polígono 3D…'; $('load').style.width = '30%';
-  const s = document.createElement('script'); s.src = 'tiro/app.js?v=4';
+  const s = document.createElement('script'); s.src = 'tiro/app.js?v=5';
   s.onload = () => { $('load').style.width = '100%'; setTimeout(() => $('load').classList.add('hidden'), 600); };
   s.onerror = () => { $('st').textContent = 'No cargó el motor 3D. Recargá la página.'; };
   document.body.appendChild(s);

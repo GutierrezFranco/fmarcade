@@ -358,7 +358,7 @@ export async function start(){
     if (conn && calStep < 0 && lastRaw[1] < -.85) { downT += dt; if (downT > .35 && s.rl <= 0) { reload(); downT = -1; } } else if (lastRaw[1] > -.6) downT = 0;
     // puntería y resorte del retroceso
     const sm = 1 - Math.exp(-dt*30); ndc.x += (ndcT.x - ndc.x)*sm; ndc.y += (ndcT.y - ndc.y)*sm;
-    adsK += ((adsHeld && calStep < 0 ? 1 : 0) - adsK)*(1 - Math.exp(-dt*11));
+    adsK += (((cur === 'sniper' ? adsHeld : true) && calStep < 0 ? 1 : 0) - adsK)*(1 - Math.exp(-dt*11));
     const scoped = !!g.scope && adsK > .85;
     if (scoped) breath = Math.max(0, breath - dt/7); else breath = Math.min(1, breath + dt/3);
     for (const [x, v, K, C] of [['p', 'vp', 140, 16], ['y', 'vy', 150, 18], ['z', 'vz', 260, 24], ['r', 'vr', 160, 18]]) { rec[v] += (-K*rec[x] - C*rec[v])*dt; rec[x] += rec[v]*dt; }
